@@ -48,10 +48,11 @@ dialog form{display:grid;gap:8px}
 dialog input{font:inherit;color:var(--ink);background:var(--paper);border:0;border-radius:6px;padding:12px;width:100%;-webkit-user-select:text;user-select:text}
 dialog input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 dialog small{font-size:15px}
+dialog #close{position:sticky;bottom:-24px;display:block;width:calc(100% + 48px);margin:8px -24px -24px;padding:18px;background:#0d2c44}
 #rows{list-style:none;padding:0;margin:14px 0 0}
 #rows li{display:flex;gap:10px;padding:7px 8px;border-radius:6px}
 #rows li.me{background:var(--gold);color:var(--ink)}
-#rows span:nth-child(2){flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rows span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
 #tour{display:grid;grid-template-columns:repeat(3,auto);justify-content:center;gap:0 10px;margin-top:12px}
 button.stop img{display:block;width:30px;height:18px;margin:0 auto 3px;border-radius:2px}
 button.stop{font-size:14px;line-height:1.35;padding:8px 3px;min-width:60px;white-space:nowrap}
@@ -567,17 +568,17 @@ track(); if (beat) track('came from a challenge');
 const store = { get: k => { try { return localStorage[k]; } catch {} }, set: (k, v) => { try { localStorage[k] = v; } catch {} } };
 const player = store.get('midnightPlayer') || crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, d => (d ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> d / 4).toString(16));
 store.set('midnightPlayer', player);
-const ask = (fn, body) => fetch(`${DB_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: DB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_board: board, p_player: player, ...body }), signal: AbortSignal.timeout?.(8000) })
+const ask = (fn, body) => fetch(`${DB_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: DB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_player: player, ...body }), signal: AbortSignal.timeout?.(8000) })
   .then(r => { if (!r.ok) throw Error(r.status); return r.json(); });
 let job;
 function openCard(kind) {
   job = kind; const board_ = kind === 'board';
   $('cardTitle').textContent = board_ ? 'Leaderboard' : 'Challenge a friend';
   $('nameForm').hidden = board_ && !sum('score'); $('name').value = store.get('midnightName') || '';
-  $('nameNote').textContent = board_ ? 'Everyone with this link can see your name and score.' : 'Your name and score go in the link you send.';
+  $('nameNote').textContent = board_ ? 'Everyone who plays can see your name and score.' : 'Your name and score go in the link you send.';
   $('send').textContent = board_ ? `Add my ${sum('score').toLocaleString('en')} points` : canShare ? 'Share the challenge' : 'Copy the challenge'; $('send').disabled = false;
   $('status').textContent = ''; $('rows').replaceChildren(); $('card').showModal();
-  if (board_) load(ask('top_scores'));
+  if (board_) load(ask('all_scores'));
 }
 async function load(request, adding) {
   $('status').textContent = adding ? 'Adding your score' : 'Loading scores'; $('send').disabled = true;
@@ -587,6 +588,7 @@ async function load(request, adding) {
       const li = document.createElement('li'); if (r.me) li.className = 'me';
       for (const text of [`${r.place}.`, r.name, `${r.stars}★`, r.score.toLocaleString('en')]) { const s = document.createElement('span'); s.textContent = text; li.append(s); } return li;
     }));
+    if (adding) $('rows').querySelector('.me')?.scrollIntoView({ block: 'center' });
     $('status').textContent = adding ? 'Your score is on the board.' : rows.length ? '' : sum('score') ? 'No scores yet. Add the first one.' : 'No scores yet. Play a city, then add the first one.';
   } catch { $('status').textContent = adding ? 'Your score wasn\'t added. Check your connection and try again.' : 'The scores didn\'t load. Close this and open it again.'; }
   $('send').disabled = false;
