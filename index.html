@@ -64,7 +64,7 @@ button.stop:disabled{opacity:.6;cursor:default}
 </head>
 <body>
 <canvas id="sky" tabindex="0" role="application" aria-label="Firework game. Swipe through rockets, or hold the arrow keys to move the sparkler. Press Enter to start."></canvas>
-<div id="hud"><button id="top" class="quiet" type="button" hidden>Leaderboard</button><span id="time"></span><span id="score"></span><button id="sound" class="quiet" type="button" aria-pressed="false">Sound off</button></div>
+<div id="hud"><button id="top" class="quiet" type="button" hidden>Leaderboard</button><span id="time"></span><span id="score"></span><button id="sound" class="quiet" type="button" aria-pressed="true">Sound on</button></div>
 <div id="title"><h1>Midnight Show</h1><p id="dare">Follow midnight around the world.</p><p>Swipe through the rocket to start.</p></div>
 <main id="result" hidden>
   <img id="poster" alt="" hidden>
@@ -488,7 +488,7 @@ function steer(dt) {
   trail.push({ x: aim.x, y: aim.y, t: wallAll }); slice(a.x, a.y, aim.x, aim.y);
 }
 
-let ac, soundOn = false;
+let ac, soundOn = true; const audible = () => soundOn && ac?.state === 'running';
 function noise(freq, vol, len) {
   const t = ac.currentTime, b = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = b.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
@@ -499,13 +499,14 @@ function tone(hz, vol, len) {
   const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = hz;
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
 }
-function boom(n) { if (soundOn) { noise(500 + n * 220, .32, .5); tone(330 * 2 ** ([0, 2, 4, 7, 9, 12][Math.min(n, 6) - 1] / 12), .14, .4); } }
-function ding(n) { if (soundOn) [0, 4, 7].forEach((k, i) => setTimeout(tone, i * 80, 523 * 2 ** ((k + n * 2) / 12), .12, .3)); }
-function thud() { if (soundOn) { noise(260, .5, .4); tone(98, .2, .4); } }
-$('sound').onclick = () => {
-  ac ||= new (window.AudioContext || webkitAudioContext)(); ac.resume(); soundOn = !soundOn;
-  $('sound').textContent = soundOn ? 'Sound on' : 'Sound off'; $('sound').setAttribute('aria-pressed', soundOn); boom(1);
-};
+function boom(n) { if (audible()) { noise(500 + n * 220, .32, .5); tone(330 * 2 ** ([0, 2, 4, 7, 9, 12][Math.min(n, 6) - 1] / 12), .14, .4); } }
+function ding(n) { if (audible()) [0, 4, 7].forEach((k, i) => setTimeout(tone, i * 80, 523 * 2 ** ((k + n * 2) / 12), .12, .3)); }
+function thud() { if (audible()) { noise(260, .5, .4); tone(98, .2, .4); } }
+function showSound() { $('sound').textContent = soundOn ? 'Sound on' : 'Sound off'; $('sound').setAttribute('aria-pressed', soundOn); }
+// Browsers keep audio blocked until the player taps, clicks or presses a key.
+function wake() { if (!soundOn || audible()) return; ac ||= new (window.AudioContext || webkitAudioContext)(); ac.resume().catch(() => {}); }
+for (const n of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(n, wake, true);
+$('sound').onclick = () => { soundOn = !soundOn; store.set('midnightSound', soundOn ? 'on' : 'off'); showSound(); wake(); boom(1); };
 
 function makePoster() {
   const p = document.createElement('canvas'), w = p.width = 1080, h = p.height = 1350, x = p.getContext('2d'), sky = 1050;
@@ -568,6 +569,7 @@ track(); if (beat) track('came from a challenge');
 const store = { get: k => { try { return localStorage[k]; } catch {} }, set: (k, v) => { try { localStorage[k] = v; } catch {} } };
 const player = store.get('midnightPlayer') || crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, d => (d ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> d / 4).toString(16));
 store.set('midnightPlayer', player);
+if (store.get('midnightSound') === 'off') { soundOn = false; showSound(); }
 const ask = (fn, body) => fetch(`${DB_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: DB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_player: player, ...body }), signal: AbortSignal.timeout?.(8000) })
   .then(r => { if (!r.ok) throw Error(r.status); return r.json(); });
 let job;
