@@ -38,39 +38,72 @@ h1{font:400 clamp(44px,min(15vw,17vh),120px)/.95 Shrikhand,Georgia,serif;text-wr
 #side{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
 h2{font:400 clamp(30px,8.5vw,52px)/1.05 Shrikhand,Georgia,serif;text-wrap:balance;max-width:12em;margin-bottom:6px}
 #go{margin-top:8px}
+#versus,#dare.on{color:var(--gold);font-weight:700}
+#more{display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px}
+#top{margin-right:auto}
+dialog{margin:auto;width:min(420px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto;border:0;border-radius:10px;padding:24px;background:#0d2c44;color:var(--paper)}
+dialog::backdrop{background:#061724d0}
+dialog h2{font-size:32px;margin-bottom:10px}
+dialog form{display:grid;gap:8px}
+dialog input{font:inherit;color:var(--ink);background:var(--paper);border:0;border-radius:6px;padding:12px;width:100%;-webkit-user-select:text;user-select:text}
+dialog input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+dialog small{font-size:15px}
+#rows{list-style:none;padding:0;margin:14px 0 0}
+#rows li{display:flex;gap:10px;padding:7px 8px;border-radius:6px}
+#rows li.me{background:var(--gold);color:var(--ink)}
+#rows span:nth-child(2){flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #tour{display:grid;grid-template-columns:repeat(3,auto);justify-content:center;gap:0 10px;margin-top:12px}
+button.stop img{display:block;width:30px;height:18px;margin:0 auto 3px;border-radius:2px}
 button.stop{font-size:14px;line-height:1.35;padding:8px 3px;min-width:60px;white-space:nowrap}
 button.stop:disabled{opacity:.6;cursor:default}
 @media(min-width:700px){#tour{grid-template-columns:repeat(6,auto);gap:0}}
+@media(max-height:620px) and (max-aspect-ratio:1/1){button.stop img{display:none}#result button.quiet{padding-block:7px}#go{margin-top:0}#tour{margin-top:4px}}
 @media(min-aspect-ratio:1/1){#result{flex-direction:row;padding:24px}#poster{max-height:88vh}#side{gap:12px}}
 </style>
 </head>
 <body>
 <canvas id="sky" tabindex="0" role="application" aria-label="Firework game. Swipe through rockets, or hold the arrow keys to move the sparkler. Press Enter to start."></canvas>
-<div id="hud"><span id="time"></span><span id="score"></span><button id="sound" class="quiet" type="button" aria-pressed="false">Sound off</button></div>
-<div id="title"><h1>Midnight Show</h1><p>Follow midnight around the world.<br>Swipe through the rocket to start.</p></div>
+<div id="hud"><button id="top" class="quiet" type="button" hidden>Leaderboard</button><span id="time"></span><span id="score"></span><button id="sound" class="quiet" type="button" aria-pressed="false">Sound off</button></div>
+<div id="title"><h1>Midnight Show</h1><p id="dare">Follow midnight around the world.</p><p>Swipe through the rocket to start.</p></div>
 <main id="result" hidden>
   <img id="poster" alt="" hidden>
   <div id="side">
     <h2 id="heading"></h2>
     <p id="summary" aria-live="polite"></p>
+    <p id="versus" hidden></p>
     <button id="share" type="button">Save my sky</button>
-    <button id="copy" class="quiet" type="button">Copy a caption</button>
+    <div id="more">
+      <button id="challenge" class="quiet" type="button">Challenge a friend</button>
+      <button id="ranks" class="quiet" type="button">Leaderboard</button>
+      <button id="copy" class="quiet" type="button">Copy a caption</button>
+    </div>
     <button id="go" type="button"></button>
     <button id="peek" class="quiet" type="button">See my sky so far</button>
     <div id="tour" role="group" aria-label="Cities"></div>
   </div>
 </main>
+<dialog id="card" aria-labelledby="cardTitle">
+  <h2 id="cardTitle"></h2>
+  <form id="nameForm">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="20" autocomplete="nickname" required>
+    <small id="nameNote"></small>
+    <button id="send" type="submit"></button>
+  </form>
+  <p id="status" role="status"></p>
+  <ol id="rows"></ol>
+  <button id="close" class="quiet" type="button">Close</button>
+</dialog>
 <script>
 /* core */
 const LENGTH = 30, FRENZY = 20, MISS = -50;
 const CITIES = [
-  { name: 'Sydney', twist: 'Catch several in one swipe', sky: ['#0a2140', '#2b7f9e'], goals: [350, 600, 850], pace: .8, speed: .82, clouds: 0, gold: [13] },
-  { name: 'Tokyo', twist: 'Don\'t touch the rain clouds', sky: ['#1c1838', '#a34a68'], goals: [550, 900, 1500], pace: .95, speed: .9, clouds: 4.6, gold: [10] },
-  { name: 'Dhaka', twist: 'Catch the lanterns for +50', sky: ['#08261f', '#3f8f5f'], goals: [700, 1150, 1900], pace: .97, speed: .9, clouds: 7, lanterns: 5, gold: [11] },
-  { name: 'Dubai', twist: 'The desert wind bends the rockets', sky: ['#1b2238', '#b9683a'], goals: [750, 1200, 2100], pace: 1.05, speed: .92, clouds: 7, wind: 1, gold: [8, 16] },
-  { name: 'London', twist: 'Rockets fly in from the sides too', sky: ['#0c222e', '#547a78'], goals: [900, 1500, 2700], pace: 1.05, speed: 1, clouds: 4.2, sides: 1.7, gold: [12] },
-  { name: 'New York', twist: 'Everything at once. Good luck!', sky: ['#080f2c', '#2f57a0'], goals: [1400, 2400, 4200], pace: 1.25, speed: 1.12, clouds: 3.6, wind: .6, sides: 2.4, lanterns: 8, gold: [9, 17] },
+  { name: 'Sydney', flag: 'AU', twist: 'Catch several in one swipe', sky: ['#0a2140', '#2b7f9e'], goals: [350, 600, 850], pace: .8, speed: 0.82, clouds: 0, gold: [13] },
+  { name: 'Tokyo', flag: 'JP', twist: 'Don\'t touch the rain clouds', sky: ['#1c1838', '#a34a68'], goals: [650, 1150, 1900], pace: .95, speed: 0.88, clouds: 6, gold: [10] },
+  { name: 'Dhaka', flag: 'BD', twist: 'Catch the lanterns for +50', sky: ['#08261f', '#3f8f5f'], goals: [900, 1600, 2500], pace: .97, speed: 0.94, clouds: 5, lanterns: 5, gold: [11] },
+  { name: 'Dubai', flag: 'AE', twist: 'The desert wind bends the rockets', sky: ['#1b2238', '#b9683a'], goals: [1100, 1950, 3100], pace: 1.05, speed: 1.0, clouds: 4.4, wind: 1, gold: [8, 16] },
+  { name: 'London', flag: 'GB', twist: 'Rockets fly in from the sides too', sky: ['#0c222e', '#547a78'], goals: [1600, 2900, 4500], pace: 1.05, speed: 1.08, clouds: 3.8, sides: 1.7, gold: [12] },
+  { name: 'New York', flag: 'US', twist: 'Everything at once. Good luck!', sky: ['#080f2c', '#2f57a0'], goals: [2600, 4900, 6700], pace: 1.25, speed: 1.18, clouds: 3.2, wind: .6, sides: 2.4, lanterns: 8, gold: [9, 17] },
 ];
 function plan(city, rand = Math.random) {
   const rockets = [], clouds = [];
@@ -97,9 +130,18 @@ function toSegment(px, py, ax, ay, bx, by) {
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
 const points = n => 10 * Math.min(n, 6);
+const cleanName = text => [...String(text ?? '').replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 20).join('').trim();
+function readLink(search, hash) {
+  const b = (new URLSearchParams(search).get('b') || '').toLowerCase(), h = new URLSearchParams(hash.replace(/^#/, '')), beat = h.get('beat') || '';
+  return { board: /^[a-z0-9-]{1,24}$/.test(b) ? b : 'main', beat: /^[1-9]\d{0,4}$/.test(beat) ? +beat : 0, by: cleanName(h.get('by')) };
+}
 /* end core */
 
+// Fill these in to switch on the leaderboard and the visitor stats. All three are safe to be public.
+const DB_URL = '', DB_KEY = '', STATS = '';
+
 const $ = id => document.getElementById(id);
+const { board, beat, by } = readLink(location.search, location.hash);
 const cv = $('sky'), c = cv.getContext('2d');
 const INKS = ['#ffc145', '#ff5a48', '#6df0c2', '#ff7fb5', '#6cc7ff', '#fff1cf'];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -115,6 +157,18 @@ const glowArt = INKS.map(ink => {
   r.addColorStop(0, ink); r.addColorStop(.25, ink + '66'); r.addColorStop(1, ink + '00');
   x.fillStyle = r; x.fillRect(0, 0, 128, 128); return g;
 });
+
+const starPath = (x, y, R, n = 5) => 'M' + Array.from({ length: n * 2 }, (_, i) => { const a = i * Math.PI / n, q = i % 2 ? R * .45 : R; return (x + Math.sin(a) * q).toFixed(2) + ' ' + (y - Math.cos(a) * q).toFixed(2); }).join('L') + 'Z';
+const JACK = '<clipPath id="t"><path d="M30,15h30v15zv15H0zH0V0zV0h30z"/></clipPath><path d="M0,0h60v30H0z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#t)" stroke="#c8102e" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#c8102e" stroke-width="6"/>';
+const FLAGS = Object.fromEntries(Object.entries({
+  AU: ['60 30', '<path d="M0,0h60v30H0z" fill="#012169"/><svg width="30" height="15" viewBox="0 0 60 30">' + JACK + '</svg><path fill="#fff" d="' + starPath(15, 22.5, 4.5, 7) + [[45, 25], [37.5, 13], [45, 5], [51.7, 11]].map(([x, y]) => starPath(x, y, 2.2, 7)).join('') + starPath(48, 16.2, 1.3) + '"/>'],
+  JP: ['60 40', '<path d="M0,0h60v40H0z" fill="#fff"/><circle cx="30" cy="20" r="12" fill="#bc002d"/>'],
+  BD: ['60 36', '<path d="M0,0h60v36H0z" fill="#006a4e"/><circle cx="27" cy="18" r="12" fill="#f42a41"/>'],
+  AE: ['60 30', '<path d="M0,0h60v10H0z" fill="#00843d"/><path d="M0,10h60v10H0z" fill="#fff"/><path d="M0,20h60v10H0z"/><path d="M0,0h15v30H0z" fill="#c8102e"/>'],
+  GB: ['60 30', JACK],
+  US: ['57 30', '<path d="M0,0h57v30H0z" fill="#fff"/><path fill="#b31942" d="' + Array.from({ length: 7 }, (_, i) => `M0,${i * 60 / 13}h57v${30 / 13}H0z`).join('') + '"/><path d="M0,0h22.8v16.15H0z" fill="#0a3161"/><path fill="#fff" d="' + Array.from({ length: 9 }, (_, j) => Array.from({ length: 6 - j % 2 }, (_, i) => starPath(1.9 * (1 + 2 * i + j % 2), 1.615 * (j + 1), .95)).join('')).join('') + '"/>'],
+}).map(([k, [box, art]]) => { const [w, h] = box.split(' '), img = new Image(300, 180); img.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="180" preserveAspectRatio="none" viewBox="0 0 ${w} ${h}">${art}</svg>`); return [k, img]; }));
+function flag(x, code, cx, cy, w) { const h = w * .6; x.fillStyle = '#081f33'; x.fillRect(cx - w / 2 - 3, cy - h / 2 - 3, w + 6, h + 6); x.drawImage(FLAGS[code], cx - w / 2, cy - h / 2, w, h); }
 
 function resize() {
   const d = Math.min(devicePixelRatio || 1, 2);
@@ -143,7 +197,7 @@ function note(x, y, text, big) { notes.push({ x, y, text, big, age: 0 }); }
 function hit(r) {
   if (r.dead) return;
   r.dead = true;
-  if (mode === 'title') { explode(r.x, r.y, 0, 5, 1.2); boom(4); results = []; begin(0); return; }
+  if (mode === 'title') { explode(r.x, r.y, 0, 5, 1.2); boom(4); results = []; track('started'); begin(0); return; }
   combo = T - comboAt < .65 ? combo + 1 : 1; comboAt = T;
   best = Math.max(best, combo); lit++;
   const city = CITIES[level], had = starsFor(city, score); score += (r.lantern ? 50 : points(combo)) * (fever > 0 ? 2 : 1); if (r.lantern) note(r.x, r.y + 24 * S, fever > 0 ? '+100' : '+50', true);
@@ -167,11 +221,12 @@ function slice(ax, ay, bx, by) {
 
 function title() {
   mode = 'title'; rockets = [{ x: 0, y: 0, vx: 1, vy: -1.4, ink: 1, big: true }]; clouds = [];
-  $('title').hidden = false; $('result').hidden = true;
+  $('title').hidden = false; $('result').hidden = true; $('top').hidden = !DB_URL;
+  if (beat) $('dare').className = 'on', $('dare').textContent = `${by || 'A friend'} scored ${beat.toLocaleString('en')}. Can you beat it?`;
 }
 function begin(i) {
   level = i; mode = 'play'; T = 0; next = plan(CITIES[i]); rockets = []; clouds = []; shots = []; notes = []; score = lit = best = combo = 0; comboAt = -9; fever = 0; pointer = null;
-  $('title').hidden = $('result').hidden = true; cv.focus({ preventScroll: true }); hint = '';
+  $('title').hidden = $('result').hidden = $('top').hidden = true; cv.focus({ preventScroll: true }); hint = '';
 }
 let sayFrom = 0;
 function say(text, from, to) { hint = text; sayFrom = from; hintUntil = to; }
@@ -192,8 +247,10 @@ function finale() {
 function finish() {
   mode = 'done'; letters = [];
   const city = CITIES[level], stars = starsFor(city, score), old = results[level];
+  const wasDone = results.filter(Boolean).length === CITIES.length;
   if (stars && !(old && old.score > score)) results[level] = { score, lit, best, stars, shots };
-  $('poster').hidden = true; $('share').hidden = $('copy').hidden = true; $('heading').hidden = false;
+  track(`${stars ? 'passed' : 'missed'} ${city.name}`); if (!wasDone && results.filter(Boolean).length === CITIES.length) track('finished the tour');
+  $('poster').hidden = true; $('share').hidden = $('more').hidden = true; versus(); $('heading').hidden = false;
   $('heading').textContent = stars ? `Happy New Year, ${city.name}!` : `${city.name} needs a bigger show`;
   $('summary').textContent = stars === 3 ? `${score.toLocaleString('en')} points. A perfect three stars!`
     : stars ? `${score.toLocaleString('en')} points. ${city.goals[stars].toLocaleString('en')} gets you ${stars + 1} stars.`
@@ -206,15 +263,20 @@ function go(label, action) { $('go').className = ''; $('go').hidden = false; $('
 function tour() {
   $('tour').replaceChildren(...CITIES.map((city, i) => {
     const b = document.createElement('button'), r = results[i], open = r || i === 0 || results[i - 1];
-    b.type = 'button'; b.className = 'quiet stop'; b.disabled = !open; b.append(city.name, document.createElement('br'), '★'.repeat(r?.stars || 0) + '☆'.repeat(3 - (r?.stars || 0)));
+    b.type = 'button'; b.className = 'quiet stop'; b.disabled = !open; { const f = new Image(); f.src = FLAGS[city.flag].src; f.alt = ''; b.append(f); } b.append(city.name, document.createElement('br'), '★'.repeat(r?.stars || 0) + '☆'.repeat(3 - (r?.stars || 0)));
     b.setAttribute('aria-label', `${r ? 'Replay' : 'Play'} ${city.name}, ${r?.stars || 0} of 3 stars`); b.onclick = () => begin(i); return b;
   }));
+}
+function versus() {
+  const gap = beat - sum('score'), who = by || 'your friend', left = results.filter(Boolean).length < CITIES.length;
+  $('versus').hidden = !beat || !results.some(Boolean);
+  $('versus').textContent = gap < 0 ? `You beat ${who} by ${(-gap).toLocaleString('en')}!` : left ? `${(gap + 1).toLocaleString('en')} more to beat ${who}` : `${(gap + 1).toLocaleString('en')} more to beat ${who}. Replay a city to catch up.`;
 }
 const sum = key => results.reduce((n, r) => n + (r?.[key] || 0), 0);
 function sky() {
   let record = 0; const total = sum('score');
   try { record = +localStorage.midnightBest || 0; localStorage.midnightBest = Math.max(record, total); } catch {}
-  makePoster(); $('poster').hidden = $('share').hidden = $('copy').hidden = false; $('heading').hidden = $('peek').hidden = true;
+  makePoster(); $('poster').hidden = $('share').hidden = $('more').hidden = false; versus(); $('heading').hidden = $('peek').hidden = true;
   $('summary').textContent = `${total.toLocaleString('en')} points, ${sum('stars')} of ${CITIES.length * 3} stars` + (record && total > record ? '. A new best!' : '');
   const to = CITIES.findIndex((_, i) => !results[i]);
   if (to < 0) go('Start a new tour', () => { results = []; begin(0); }); else go(`Fly to ${CITIES[to].name}`, () => begin(to));
@@ -343,7 +405,7 @@ function draw() {
   }
   c.globalAlpha = 1;
   if (mode === 'finale' && letters.length) words('Happy New Year', W / 2, H * .4 - Math.min(W * .92, 900) * .27, Math.min(W * .1, 72), Math.min(1, wall));
-  if (mode === 'play' && T < 1.9) { const a = Math.min(1, T * 5, (1.9 - T) * 3); words(CITIES[level].name, W / 2, H * .36, Math.min(W * .19, 120), a); label(CITIES[level].twist, H * .36 + Math.min(W * .16, 100), a); }
+  if (mode === 'play' && T < 1.9) { const a = Math.min(1, T * 5, (1.9 - T) * 3); words(CITIES[level].name, W / 2, H * .36, Math.min(W * .19, 120), a); c.globalAlpha = a; flag(c, CITIES[level].flag, W / 2, H * .36 - Math.min(W * .2, 125), Math.min(W * .17, 100)); label(CITIES[level].twist, H * .36 + Math.min(W * .16, 100), a); }
   if (mode === 'play') meter();
   if (trail.length > 1) {
     c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
@@ -363,7 +425,7 @@ function tick(real) {
   wallAll += real; wall += real; slow = Math.max(0, slow - real); shake = Math.max(0, shake - real);
   const dt = slow > 0 ? real * .35 : real;
   if (mode === 'title') {
-    const r = rockets[0]; r.x = W / 2; r.y = H * .62 + Math.sin(wall * 2) * 8; idle = wall % 2.4;
+    const r = rockets[0]; r.x = W / 2; r.y = Math.max(H * .62, $('title').getBoundingClientRect().bottom + 50) + Math.sin(wall * 2) * 8; idle = wall % 2.4;
     if (!pointer && idle < .45) trail.push({ x: W / 2 + (idle / .45 - .5) * 230 * S, y: r.y + 40 * S - idle / .45 * 80 * S, t: wallAll });
   }
   if (mode === 'play') {
@@ -445,7 +507,7 @@ $('sound').onclick = () => {
 };
 
 function makePoster() {
-  const p = document.createElement('canvas'), w = p.width = 1080, h = p.height = 1350, x = p.getContext('2d'), sky = 1090;
+  const p = document.createElement('canvas'), w = p.width = 1080, h = p.height = 1350, x = p.getContext('2d'), sky = 1050;
   const place = results.findLastIndex(Boolean), shots = results.filter(Boolean).flatMap(r => r.shots), lit = sum('lit'), done = results.filter(Boolean).length;
   backdrop(x, w, sky, place); x.globalCompositeOperation = 'lighter'; x.lineCap = 'round';
   const ys = shots.map(q => q[1]), y0 = Math.min(...ys), y1 = Math.max(...ys);
@@ -469,17 +531,19 @@ function makePoster() {
   });
   x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
   city(x, w, sky + 4, 230, 1, Math.min(1, lit / (50 * done)), place); x.fillStyle = '#061724'; x.fillRect(0, sky, w, h - sky);
+  CITIES.filter((_, i) => results[i]).forEach((q, i) => flag(x, q.flag, w / 2 + (i - (done - 1) / 2) * 92, 1085, 66));
   x.textAlign = 'center'; x.fillStyle = '#fff1cf'; x.font = '82px Shrikhand, Georgia, serif'; x.fillText('Happy New Year 2027', w / 2, 1186);
   x.font = '500 38px Gabarito, system-ui, sans-serif'; x.fillText(`${lit} fireworks, ${done === 1 ? '1 city' : done + ' cities'}, ${sum('stars')} of ${CITIES.length * 3} stars`, w / 2, 1252);
   x.fillStyle = '#ffc145'; x.font = '700 30px Gabarito, system-ui, sans-serif'; x.fillText('Midnight Show, made by Shovon Karmaker', w / 2, 1308);
   posterBlob = null; $('poster').src = p.toDataURL('image/png'); $('poster').alt = `Your night sky with ${lit} fireworks over the city. Happy New Year 2027.`;
   p.toBlob(b => posterBlob = b, 'image/png');
 }
-const link = () => location.origin + location.pathname;
+const link = () => location.origin + location.pathname + (board === 'main' ? '' : `?b=${board}`);
 const caption = () => `I lit ${sum('lit')} fireworks around the world and earned ${sum('stars')} of ${CITIES.length * 3} stars 🎆 Can you beat me? ${link()}`;
 const canSend = navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] }) && matchMedia('(pointer: coarse)').matches;
 if (canSend) $('share').textContent = 'Share my sky';
 $('share').onclick = async () => {
+  track('saved a picture');
   if (canSend && posterBlob) {
     try { await navigator.share({ text: caption(), files: [new File([posterBlob], 'midnight-show-2027.png', { type: 'image/png' })] }); return; }
     catch (e) { if (e.name === 'AbortError') return; }
@@ -487,10 +551,60 @@ $('share').onclick = async () => {
   const a = document.createElement('a'); a.href = $('poster').src; a.download = 'midnight-show-2027.png'; a.click();
 };
 $('copy').onclick = async () => {
+  track('copied a caption');
   try { await navigator.clipboard.writeText(caption()); $('copy').textContent = 'Caption copied'; } catch { prompt('Copy your caption:', caption()); }
   setTimeout(() => $('copy').textContent = 'Copy a caption', 2500);
 };
 $('peek').onclick = sky;
+
+const stats = STATS && new Promise(done => {
+  window.goatcounter = { no_onload: true };
+  const s = document.createElement('script'); s.src = 'https://gc.zgo.at/count.js'; s.onload = done; document.head.append(s);
+});
+function track(what) { if (stats) stats.then(() => goatcounter.count(what ? { path: `${board}: ${what}`, title: what, event: true } : { path: `/${board}` })); }
+track(); if (beat) track('came from a challenge');
+
+const store = { get: k => { try { return localStorage[k]; } catch {} }, set: (k, v) => { try { localStorage[k] = v; } catch {} } };
+const player = store.get('midnightPlayer') || crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, d => (d ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> d / 4).toString(16));
+store.set('midnightPlayer', player);
+const ask = (fn, body) => fetch(`${DB_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: DB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_board: board, p_player: player, ...body }), signal: AbortSignal.timeout?.(8000) })
+  .then(r => { if (!r.ok) throw Error(r.status); return r.json(); });
+let job;
+function openCard(kind) {
+  job = kind; const board_ = kind === 'board';
+  $('cardTitle').textContent = board_ ? 'Leaderboard' : 'Challenge a friend';
+  $('nameForm').hidden = board_ && !sum('score'); $('name').value = store.get('midnightName') || '';
+  $('nameNote').textContent = board_ ? 'Everyone with this link can see your name and score.' : 'Your name and score go in the link you send.';
+  $('send').textContent = board_ ? `Add my ${sum('score').toLocaleString('en')} points` : canShare ? 'Share the challenge' : 'Copy the challenge'; $('send').disabled = false;
+  $('status').textContent = ''; $('rows').replaceChildren(); $('card').showModal();
+  if (board_) load(ask('top_scores'));
+}
+async function load(request, adding) {
+  $('status').textContent = adding ? 'Adding your score' : 'Loading scores'; $('send').disabled = true;
+  try {
+    const rows = await request; if (adding) track('added a score'); if (job !== 'board') return;
+    $('rows').replaceChildren(...rows.map(r => {
+      const li = document.createElement('li'); if (r.me) li.className = 'me';
+      for (const text of [`${r.place}.`, r.name, `${r.stars}★`, r.score.toLocaleString('en')]) { const s = document.createElement('span'); s.textContent = text; li.append(s); } return li;
+    }));
+    $('status').textContent = adding ? 'Your score is on the board.' : rows.length ? '' : sum('score') ? 'No scores yet. Add the first one.' : 'No scores yet. Play a city, then add the first one.';
+  } catch { $('status').textContent = adding ? 'Your score wasn\'t added. Check your connection and try again.' : 'The scores didn\'t load. Close this and open it again.'; }
+  $('send').disabled = false;
+}
+const canShare = navigator.share && matchMedia('(pointer: coarse)').matches;
+$('nameForm').onsubmit = async e => {
+  e.preventDefault(); const name = cleanName($('name').value); if (!name) { $('status').textContent = 'Type a name first.'; return; }
+  store.set('midnightName', name);
+  if (job === 'board') { load(ask('submit_score', { p_name: name, p_score: sum('score'), p_stars: sum('stars') }), true); return; }
+  const url = `${link()}#beat=${sum('score')}&by=${encodeURIComponent(name)}`, text = `I scored ${sum('score').toLocaleString('en')} in Midnight Show 🎆 Can you beat me?`;
+  track('sent a challenge');
+  if (canShare) try { await navigator.share({ text, url }); $('card').close(); return; } catch (err) { if (err.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); $('status').textContent = 'Copied. Paste it to a friend.'; } catch { prompt('Copy your challenge:', `${text} ${url}`); }
+};
+$('close').onclick = () => $('card').close();
+$('challenge').onclick = () => openCard('challenge');
+$('ranks').hidden = !DB_URL; $('ranks').onclick = $('top').onclick = () => openCard('board');
+addEventListener('hashchange', () => location.reload());
 
 let last = 0;
 function frame(t) { const dt = Math.min(.034, (t - last) / 1000); last = t; steer(dt); tick(dt); draw(); requestAnimationFrame(frame); }
