@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Midnight Show: a New Year fireworks game</title>
+<meta name="description" content="Follow midnight around the world. Swipe the rockets, light up six cities and keep a picture of your own sky.">
+<meta name="theme-color" content="#081f33">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Midnight Show: a New Year fireworks game">
+<meta property="og:description" content="Follow midnight around the world. Light up six cities and keep a picture of your own sky.">
+<meta property="og:image" content="https://shuvo1997.github.io/midnight-show/cover.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎆</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700&family=Shrikhand&display=swap">
+<style>
+:root{--night:#081f33;--paper:#fff1cf;--gold:#ffc145;--ink:#061724}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--night);color:var(--paper);font:500 19px/1.4 Gabarito,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;-webkit-tap-highlight-color:transparent;outline:none}
+[hidden]{display:none!important}
+#hud{position:fixed;inset:0 0 auto;display:flex;align-items:center;gap:14px;padding:calc(10px + env(safe-area-inset-top)) 14px 0 18px;pointer-events:none}
+#time,#score{font:400 clamp(20px,6vw,28px)/1 Shrikhand,Georgia,serif;white-space:nowrap}
+#score{margin-left:auto;color:var(--gold)}
+button,a.btn{font:700 18px/1 Gabarito,system-ui,sans-serif;color:var(--ink);background:var(--gold);border:0;border-radius:6px;padding:16px 26px;cursor:pointer;pointer-events:auto}
+button:focus-visible{outline:3px solid var(--paper);outline-offset:2px}
+button.quiet{background:none;color:var(--paper);padding:12px 6px;font-size:16px}
+#sound{min-width:80px}
+#title{position:fixed;inset:14vh 0 auto;padding:0 20px;text-align:center;pointer-events:none}
+h1{font:400 clamp(44px,min(15vw,17vh),120px)/.95 Shrikhand,Georgia,serif;text-wrap:balance;margin-bottom:14px}
+#title p{font-size:21px;text-wrap:balance}
+#result{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;gap:18px 36px;padding:64px 20px 20px;flex-direction:column;background:#061724b8}
+#poster{max-height:min(46vh,760px);max-width:min(86vw,560px);border-radius:4px;-webkit-user-select:auto;user-select:auto;min-height:0}
+#side{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+h2{font:400 clamp(30px,8.5vw,52px)/1.05 Shrikhand,Georgia,serif;text-wrap:balance;max-width:12em;margin-bottom:6px}
+#go{margin-top:8px}
+#tour{display:grid;grid-template-columns:repeat(3,auto);justify-content:center;gap:0 10px;margin-top:12px}
+button.stop{font-size:14px;line-height:1.35;padding:8px 3px;min-width:60px;white-space:nowrap}
+button.stop:disabled{opacity:.6;cursor:default}
+@media(min-width:700px){#tour{grid-template-columns:repeat(6,auto);gap:0}}
+@media(min-aspect-ratio:1/1){#result{flex-direction:row;padding:24px}#poster{max-height:88vh}#side{gap:12px}}
+</style>
+</head>
+<body>
+<canvas id="sky" tabindex="0" role="application" aria-label="Firework game. Swipe through rockets, or hold the arrow keys to move the sparkler. Press Enter to start."></canvas>
+<div id="hud"><span id="time"></span><span id="score"></span><button id="sound" class="quiet" type="button" aria-pressed="false">Sound off</button></div>
+<div id="title"><h1>Midnight Show</h1><p>Follow midnight around the world.<br>Swipe through the rocket to start.</p></div>
+<main id="result" hidden>
+  <img id="poster" alt="" hidden>
+  <div id="side">
+    <h2 id="heading"></h2>
+    <p id="summary" aria-live="polite"></p>
+    <button id="share" type="button">Save my sky</button>
+    <button id="copy" class="quiet" type="button">Copy a caption</button>
+    <button id="go" type="button"></button>
+    <button id="peek" class="quiet" type="button">See my sky so far</button>
+    <div id="tour" role="group" aria-label="Cities"></div>
+  </div>
+</main>
+<script>
+/* core */
+const LENGTH = 30, FRENZY = 20, MISS = -50;
+const CITIES = [
+  { name: 'Sydney', twist: 'Catch several in one swipe', sky: ['#0a2140', '#2b7f9e'], goals: [350, 600, 850], pace: .8, speed: .82, clouds: 0, gold: [13] },
+  { name: 'Tokyo', twist: 'Don\'t touch the rain clouds', sky: ['#1c1838', '#a34a68'], goals: [550, 900, 1500], pace: .95, speed: .9, clouds: 4.6, gold: [10] },
+  { name: 'Dhaka', twist: 'Catch the lanterns for +50', sky: ['#08261f', '#3f8f5f'], goals: [700, 1150, 1900], pace: .97, speed: .9, clouds: 7, lanterns: 5, gold: [11] },
+  { name: 'Dubai', twist: 'The desert wind bends the rockets', sky: ['#1b2238', '#b9683a'], goals: [750, 1200, 2100], pace: 1.05, speed: .92, clouds: 7, wind: 1, gold: [8, 16] },
+  { name: 'London', twist: 'Rockets fly in from the sides too', sky: ['#0c222e', '#547a78'], goals: [900, 1500, 2700], pace: 1.05, speed: 1, clouds: 4.2, sides: 1.7, gold: [12] },
+  { name: 'New York', twist: 'Everything at once. Good luck!', sky: ['#080f2c', '#2f57a0'], goals: [1400, 2400, 4200], pace: 1.25, speed: 1.12, clouds: 3.6, wind: .6, sides: 2.4, lanterns: 8, gold: [9, 17] },
+];
+function plan(city, rand = Math.random) {
+  const rockets = [], clouds = [];
+  for (let t = 1.6; t < LENGTH - 1.5;) {
+    const k = t / LENGTH, wild = t >= FRENZY;
+    const n = wild ? 2 + (rand() * 3 * city.pace | 0) : 1 + (rand() * (1.7 + k * 3) * city.pace | 0);
+    const cx = .22 + rand() * .56, base = .5 + rand() * .26, bend = (rand() - .5) * .16, lag = rand() < .5 ? 0 : .08;
+    for (let i = 0; i < n; i++) {
+      const o = i - (n - 1) / 2;
+      rockets.push({ t: t + i * lag, x: Math.max(.08, Math.min(.92, cx + o * .15)), apex: Math.max(.35, Math.min(.86, base + o * bend + rand() * .04)), drift: (.5 - cx) * .12 });
+    }
+    t += (wild ? .78 : 1.6 - k * .7) / city.pace;
+  }
+  for (const t of city.gold) rockets.push({ t, x: .3 + rand() * .4, apex: .8, drift: 0, gold: true });
+  if (city.sides) for (let t = 3; t < LENGTH - 2; t += city.sides) rockets.push({ t, side: rand() < .5 ? -1 : 1, y: .3 + rand() * .35 });
+  if (city.lanterns) for (let t = 2.2; t < LENGTH - 5; t += city.lanterns) rockets.push({ t, x: .15 + rand() * .7, apex: .5, lantern: true });
+  if (city.clouds) for (let t = 2.5; t < FRENZY - 4; t += city.clouds) clouds.push({ t, y: .3 + rand() * .35, dir: rand() < .5 ? -1 : 1 });
+  return { rockets: rockets.sort((a, b) => a.t - b.t), clouds };
+}
+const starsFor = (city, score) => city.goals.filter(g => score >= g).length;
+function toSegment(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+  const t = l ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l)) : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+const points = n => 10 * Math.min(n, 6);
+/* end core */
+
+const $ = id => document.getElementById(id);
+const cv = $('sky'), c = cv.getContext('2d');
+const INKS = ['#ffc145', '#ff5a48', '#6df0c2', '#ff7fb5', '#6cc7ff', '#fff1cf'];
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const hash = n => Math.abs(Math.sin(n * 91.7) * 9999) % 1;
+
+let W, H, S, ground, mode = 'title', T = 0, next, rockets = [], clouds = [], sparks = [], glows = [], notes = [], letters = [], trail = [];
+let score = 0, lit = 0, best = 0, level = 0, fever = 0, results = [], combo = 0, comboAt = -9, shots = [], slow = 0, shake = 0, wall = 0, hintUntil = 0, hint = '', posterBlob, idle = 0;
+
+const glowArt = INKS.map(ink => {
+  const g = document.createElement('canvas'); g.width = g.height = 128;
+  const x = g.getContext('2d'), r = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, ink); r.addColorStop(.25, ink + '66'); r.addColorStop(1, ink + '00');
+  x.fillStyle = r; x.fillRect(0, 0, 128, 128); return g;
+});
+
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; c.setTransform(d, 0, 0, d, 0, 0);
+  S = Math.max(.85, Math.min(1.7, Math.min(W, H) / 400)); ground = Math.max(70, Math.min(170, H * .16));
+}
+
+function explode(x, y, ink, n = 1, size = 1) {
+  const R = (62 + Math.min(n, 6) * 13) * S * size, kind = n >= 5 ? 'star' : n === 4 ? 'heart' : n === 3 ? 'willow' : n === 2 ? 'ring' : 'peony';
+  const count = Math.min(96, 42 + n * 9), room = Math.max(0, 1500 - sparks.length);
+  for (let i = 0; i < Math.min(count, room); i++) {
+    let a = i / count * Math.PI * 2, v = 1, col = ink;
+    if (kind === 'peony') v = Math.sqrt(Math.random()) * .95 + .08;
+    if (kind === 'ring') { v = i % 3 ? 1 : .45; if (!(i % 3)) col = (ink + 2) % 6; }
+    if (kind === 'willow') { v = rnd(.5, 1.15); col = i % 4 ? 0 : 5; }
+    if (kind === 'star') { v = .5 + .5 * Math.abs(Math.cos(a * 2.5)) ** 1.6 + (i % 4 ? 0 : .35); if (i % 4 === 0) col = 5; }
+    let vx = Math.cos(a) * v, vy = Math.sin(a) * v;
+    if (kind === 'heart') { vx = Math.sin(a) ** 3 * 1.05; vy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 16; col = i % 2 ? 3 : 1; }
+    const life = kind === 'willow' ? rnd(1.4, 2) : rnd(.8, 1.25);
+    sparks.push({ x, y, vx: vx * R * 3, vy: vy * R * 3, ink: col, age: 0, life, g: kind === 'willow' ? 130 : 60 });
+  }
+  glows.push({ x, y, ink, R: R * 2.4, age: 0 });
+}
+function note(x, y, text, big) { notes.push({ x, y, text, big, age: 0 }); }
+
+function hit(r) {
+  if (r.dead) return;
+  r.dead = true;
+  if (mode === 'title') { explode(r.x, r.y, 0, 5, 1.2); boom(4); results = []; begin(0); return; }
+  combo = T - comboAt < .65 ? combo + 1 : 1; comboAt = T;
+  best = Math.max(best, combo); lit++;
+  const city = CITIES[level], had = starsFor(city, score); score += (r.lantern ? 50 : points(combo)) * (fever > 0 ? 2 : 1); if (r.lantern) note(r.x, r.y + 24 * S, fever > 0 ? '+100' : '+50', true);
+  if (starsFor(city, score) > had) { say(had ? `${had + 1} stars!` : `${city.name} is saved. Keep going for more stars!`, T, T + 1.8); ding(had); }
+  if (combo === 6 && fever <= 0) { fever = 5; say('Fever! Double points', T, T + 2); ding(3); }
+  explode(r.x, r.y, r.ink, combo); boom(combo); navigator.vibrate?.(8);
+  shots.push([r.x / W, r.y / (H - ground), r.ink, combo]);
+  if (combo > 1) { notes = notes.filter(n => '+-'.includes(n.text[0])); note(r.x, r.y - 30 * S, `${combo} in a row`, combo > 3); }
+  if (combo === 4 && !calm) slow = .3;
+  if (r.gold) { shake = .3; for (const o of [...rockets]) if (!o.dead) hit(o); }
+}
+function soak(k) {
+  k.hit = 1; score = Math.max(0, score + MISS); combo = 0; comboAt = -9; shake = .35; trail = []; pointer = null;
+  note(k.x, k.y, `${MISS}`, true); thud();
+}
+function slice(ax, ay, bx, by) {
+  if (mode !== 'title' && mode !== 'play') return;
+  for (const r of rockets) if (!r.dead && toSegment(r.x, r.y, ax, ay, bx, by) < 27 * S) { hit(r); if (mode === 'title') return; }
+  if (mode === 'play') for (const k of clouds) if (!k.hit && toSegment(k.x, k.y, ax, ay, bx, by) < 27 * S) { soak(k); return; }
+}
+
+function title() {
+  mode = 'title'; rockets = [{ x: 0, y: 0, vx: 1, vy: -1.4, ink: 1, big: true }]; clouds = [];
+  $('title').hidden = false; $('result').hidden = true;
+}
+function begin(i) {
+  level = i; mode = 'play'; T = 0; next = plan(CITIES[i]); rockets = []; clouds = []; shots = []; notes = []; score = lit = best = combo = 0; comboAt = -9; fever = 0; pointer = null;
+  $('title').hidden = $('result').hidden = true; cv.focus({ preventScroll: true }); hint = '';
+}
+let sayFrom = 0;
+function say(text, from, to) { hint = text; sayFrom = from; hintUntil = to; }
+
+const last_ = () => level === CITIES.length - 1 && starsFor(CITIES[level], score) > 0;
+function finale() {
+  mode = 'finale'; wall = 0; hint = ''; fever = 0; letters = [];
+  rockets.forEach(r => { if (!r.dead) explode(r.x, r.y, r.ink, 2); }); rockets = []; clouds = [];
+  if (starsFor(CITIES[level], score)) boom(6); else return;
+  explode(W / 2, H * .4, 0, 6, 1.5); if (!last_()) return;
+  const o = document.createElement('canvas'), w = o.width = Math.min(W * .92, 900) | 0, h = o.height = w * .42 | 0, x = o.getContext('2d');
+  x.font = `${w * .36}px Shrikhand, Georgia, serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('2027', w / 2, h / 2);
+  const px = x.getImageData(0, 0, w, h).data, step = Math.max(5, w / 90 | 0);
+  letters = [];
+  for (let j = 0; j < h; j += step) for (let i = 0; i < w; i += step) if (px[(j * w + i) * 4 + 3] > 128)
+    letters.push({ x: W / 2 - w / 2 + i, y: H * .4 - h / 2 + j, ink: Math.random() < .75 ? 0 : 5, w: rnd(0, .25), r: step * .36, f: rnd(20, 90) });
+}
+function finish() {
+  mode = 'done'; letters = [];
+  const city = CITIES[level], stars = starsFor(city, score), old = results[level];
+  if (stars && !(old && old.score > score)) results[level] = { score, lit, best, stars, shots };
+  $('poster').hidden = true; $('share').hidden = $('copy').hidden = true; $('heading').hidden = false;
+  $('heading').textContent = stars ? `Happy New Year, ${city.name}!` : `${city.name} needs a bigger show`;
+  $('summary').textContent = stars === 3 ? `${score.toLocaleString('en')} points. A perfect three stars!`
+    : stars ? `${score.toLocaleString('en')} points. ${city.goals[stars].toLocaleString('en')} gets you ${stars + 1} stars.`
+    : `You scored ${score.toLocaleString('en')}. Reach ${city.goals[0]} to move on.`;
+  const to = CITIES.findIndex((_, i) => !results[i]);
+  if (!stars) go('Try again', () => begin(level)); else if (to < 0) go('See my sky', sky); else go(`Fly to ${CITIES[to].name}`, () => begin(to));
+  $('peek').hidden = to < 0 || !results.some(Boolean); tour(); $('result').hidden = false; $('go').focus({ preventScroll: true });
+}
+function go(label, action) { $('go').className = ''; $('go').hidden = false; $('go').textContent = label; $('go').onclick = action; }
+function tour() {
+  $('tour').replaceChildren(...CITIES.map((city, i) => {
+    const b = document.createElement('button'), r = results[i], open = r || i === 0 || results[i - 1];
+    b.type = 'button'; b.className = 'quiet stop'; b.disabled = !open; b.append(city.name, document.createElement('br'), '★'.repeat(r?.stars || 0) + '☆'.repeat(3 - (r?.stars || 0)));
+    b.setAttribute('aria-label', `${r ? 'Replay' : 'Play'} ${city.name}, ${r?.stars || 0} of 3 stars`); b.onclick = () => begin(i); return b;
+  }));
+}
+const sum = key => results.reduce((n, r) => n + (r?.[key] || 0), 0);
+function sky() {
+  let record = 0; const total = sum('score');
+  try { record = +localStorage.midnightBest || 0; localStorage.midnightBest = Math.max(record, total); } catch {}
+  makePoster(); $('poster').hidden = $('share').hidden = $('copy').hidden = false; $('heading').hidden = $('peek').hidden = true;
+  $('summary').textContent = `${total.toLocaleString('en')} points, ${sum('stars')} of ${CITIES.length * 3} stars` + (record && total > record ? '. A new best!' : '');
+  const to = CITIES.findIndex((_, i) => !results[i]);
+  if (to < 0) go('Start a new tour', () => { results = []; begin(0); }); else go(`Fly to ${CITIES[to].name}`, () => begin(to));
+  $('go').className = 'quiet'; tour(); $('share').focus({ preventScroll: true });
+}
+
+function city(x, W, H, ground, clock, glow, place) {
+  const u = ground / 150, dark = '#061724';
+  for (let i = 0, px = -10; px < W; i++) {
+    const w = (32 + hash(i + 1) * 34) * u, h = (40 + hash(i + 50) * 52) * u;
+    x.fillStyle = dark; x.fillRect(px, H - h, w + 1, h);
+    if (i % 3 === 0) { x.beginPath(); x.moveTo(px, H - h); x.lineTo(px + w / 2, H - h - 16 * u); x.lineTo(px + w, H - h); x.fill(); }
+    for (let r = 0; r * 15 * u + 12 * u < h; r++) for (let q = 0; q < 2; q++) {
+      const on = hash(i * 13 + r * 5 + q * 3 + 7) < .12 + glow * .8;
+      x.fillStyle = on ? '#ffc145' : '#12364a'; x.fillRect(px + w * (.24 + q * .34), H - h + (10 + r * 15) * u, 6 * u, 8 * u);
+    }
+    px += w;
+  }
+  const cx = W / 2, name = CITIES[place].name, on = clock >= 1 ? '#ffc145' : '#fff1cf';
+  x.lineCap = 'butt'; x.fillStyle = dark; x.strokeStyle = dark;
+  const tiers = list => { for (const [w, h] of list) x.fillRect(cx - w * u / 2, H - h * u, w * u, h * u); };
+  const line = (pts, w, color) => { x.strokeStyle = color; x.lineWidth = w * u; x.beginPath(); pts.forEach(([a, b], i) => x[i ? 'lineTo' : 'moveTo'](cx + a * u, H - b * u)); x.stroke(); };
+  if (name === 'Sydney') {
+    x.lineWidth = 7 * u; x.beginPath(); x.ellipse(cx - 112 * u, H - 62 * u, 92 * u, 78 * u, 0, Math.PI, 0); x.stroke();
+    line([[-215, 78], [-10, 78]], 7, dark); for (let i = -4; i <= 4; i++) line([[-112 + i * 19, 78], [-112 + i * 19, 62 + 78 * Math.sqrt(1 - (i * 19 / 92) ** 2)]], 2, dark);
+    x.fillStyle = dark; x.fillRect(cx - 14 * u, H - 62 * u, 190 * u, 62 * u); x.fillStyle = on;
+    for (const [a, w, h] of [[0, 44, 54], [32, 50, 78], [72, 46, 60], [112, 40, 44]]) { x.beginPath(); x.moveTo(cx + a * u, H - 62 * u); x.quadraticCurveTo(cx + (a + 2) * u, H - (62 + h * .8) * u, cx + (a + w) * u, H - (62 + h) * u); x.quadraticCurveTo(cx + (a + w * .72) * u, H - (62 + h * .4) * u, cx + (a + w * .9) * u, H - 62 * u); x.fill(); }
+  } else if (name === 'Tokyo') {
+    const red = '#ff5a48', half = h => 40 * (1 - h / 190) ** 1.7 + 3;
+    for (const d of [-1, 1]) line(Array.from({ length: 13 }, (_, i) => [d * half(i * 15), i * 15]), 5, red);
+    for (let h = 30; h < 165; h += 22) { line([[-half(h), h], [half(h + 22), h + 22]], 2.4, red); line([[half(h), h], [-half(h + 22), h + 22]], 2.4, red); }
+    line([[0, 180], [0, 222]], 3, red); x.fillStyle = on; x.fillRect(cx - 20 * u, H - 104 * u, 40 * u, 10 * u); x.fillRect(cx - 9 * u, H - 160 * u, 18 * u, 7 * u);
+  } else if (name === 'Dhaka') {
+    const cut = clock >= 1 ? '#ffc145' : '#0d3a2e', blocks = [[-112, 40, 72], [-74, 46, 92], [-30, 60, 116], [28, 46, 92], [72, 40, 72]];
+    for (const [a, w, h] of blocks) {
+      x.fillStyle = '#b7c4b2'; x.fillRect(cx + a * u, H - h * u, w * u, h * u); x.fillStyle = '#93a694'; x.fillRect(cx + (a + w - 7) * u, H - h * u, 7 * u, h * u);
+      x.fillStyle = '#e6ecdc'; for (let b = 18; b < h; b += 16) x.fillRect(cx + a * u, H - b * u, w * u, 1.6 * u);
+    }
+    x.fillStyle = cut; for (const [a, b, R] of [[0, 76, 19], [-94, 46, 11], [90, 46, 11]]) { x.beginPath(); x.arc(cx + a * u, H - b * u, R * u, 0, 7); x.fill(); }
+    for (const a of [-54, 48]) { x.beginPath(); x.moveTo(cx + (a - 13) * u, H - 44 * u); x.lineTo(cx + a * u, H - 78 * u); x.lineTo(cx + (a + 13) * u, H - 44 * u); x.fill(); }
+    x.fillStyle = dark; x.fillRect(cx - 128 * u, H - 20 * u, 256 * u, 20 * u); x.fillStyle = cut; for (let a = -118; a < 120; a += 16) x.fillRect(cx + a * u, H - 12 * u, 8 * u, 2 * u);
+  } else if (name === 'Dubai') {
+    tiers([[62, 70], [48, 112], [36, 150], [24, 184], [13, 212], [4, 250]]); x.fillStyle = on;
+    for (let h = 16; h < 205; h += 11) { const n = h < 105 ? 3 : h < 145 ? 2 : 1; for (let i = 0; i < n; i++) x.fillRect(cx + ((i - (n - 1) / 2) * 13 - 2.5) * u, H - h * u, 5 * u, 4 * u); }
+  } else if (name === 'New York') {
+    tiers([[84, 92], [64, 132], [46, 158], [24, 176], [5, 222]]); x.fillStyle = on;
+    for (let h = 14; h < 150; h += 14) for (const a of h < 125 ? [-20, -7, 7, 20] : [-9, 9]) x.fillRect(cx + (a - 2.5) * u, H - h * u, 5 * u, 8 * u);
+    x.beginPath(); x.arc(cx, H - 222 * u, 9 * u, 0, 7); x.fill();
+  } else {
+    const tw = 58 * u, th = 142 * u, cy = H - th + 35 * u, R = 22 * u;
+    x.fillRect(cx - tw / 2, H - th, tw, th); x.beginPath(); x.moveTo(cx - tw / 2 - 6 * u, H - th); x.lineTo(cx, H - th - 62 * u); x.lineTo(cx + tw / 2 + 6 * u, H - th); x.fill();
+    x.fillStyle = on; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill(); x.strokeStyle = dark; x.lineCap = 'round';
+    const hand = (a, l, w) => { x.lineWidth = w * u; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.sin(a) * l, cy - Math.cos(a) * l); x.stroke(); };
+    hand((clock - 1) * .5, R * .5, 4); hand((clock - 1) * Math.PI / 5, R * .8, 2.8);
+  }
+}
+function backdrop(x, W, H, place) {
+  const g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, CITIES[place].sky[0]); g.addColorStop(1, CITIES[place].sky[1]); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff1cf88'; for (let i = 0; i < 80; i++) x.fillRect(hash(i + 1) * W, hash(i + 200) * H, i % 5 ? 1.2 : 2.2, i % 5 ? 1.2 : 2.2);
+}
+function drawLantern(r) {
+  c.save(); c.translate(r.x, r.y); c.scale(S * 1.15, S * 1.15);
+  c.globalCompositeOperation = 'lighter'; c.globalAlpha = .7; c.drawImage(glowArt[0], -48, -48, 96, 96); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+  const g = c.createLinearGradient(0, -22, 0, 18); g.addColorStop(0, '#ff8a3c'); g.addColorStop(1, '#ffe08a'); c.fillStyle = g;
+  c.beginPath(); c.moveTo(-10, 17); c.quadraticCurveTo(-22, -8, -13, -20); c.quadraticCurveTo(0, -28, 13, -20); c.quadraticCurveTo(22, -8, 10, 17); c.fill();
+  c.strokeStyle = '#b8481f'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-10, 17); c.lineTo(10, 17); c.moveTo(-3.5, 17); c.quadraticCurveTo(-7, -8, -4, -23); c.moveTo(3.5, 17); c.quadraticCurveTo(7, -8, 4, -23); c.stroke();
+  c.fillStyle = '#fff1cf'; c.beginPath(); c.ellipse(0, 13, 3, 6, 0, 0, 7); c.fill(); c.restore();
+}
+function drawRocket(r) {
+  if (r.lantern) return drawLantern(r);
+  const k = S * (r.big ? 2.1 : r.gold ? 1.5 : 1.15), ink = r.gold ? '#ffc145' : INKS[r.ink];
+  c.save(); c.translate(r.x, r.y);
+  c.globalCompositeOperation = 'lighter'; c.globalAlpha = .55; const gl = 34 * k; c.drawImage(glowArt[r.gold ? 0 : r.ink], -gl, -gl, gl * 2, gl * 2);
+  c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+  c.rotate(Math.atan2(r.vy, r.vx)); c.scale(k, k);
+  c.strokeStyle = '#d9b98a'; c.lineWidth = 2; c.beginPath(); c.moveTo(-8, 0); c.lineTo(-27, 0); c.stroke();
+  c.fillStyle = ink; c.fillRect(-12, -5.5, 21, 11);
+  c.fillStyle = '#fff1cf'; c.fillRect(-7, -5.5, 3.5, 11); c.fillRect(1, -5.5, 3.5, 11);
+  c.beginPath(); c.moveTo(9, -8); c.lineTo(20, 0); c.lineTo(9, 8); c.fill();
+  c.restore();
+}
+function drawCloud(k) {
+  c.save(); c.translate(k.x, k.y); c.scale(S * 1.15, S * 1.15); c.globalAlpha = k.hit ? Math.max(0, 1 - (k.hit - 1) / .9) : 1;
+  c.strokeStyle = '#8fc7e8'; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath();
+  for (let i = -2; i <= 2; i++) { const y = 20 + (wall * 40 + i * 17 + 60) % 16; c.moveTo(i * 9, y); c.lineTo(i * 9 - 2, y + 6); } c.stroke();
+  c.fillStyle = k.hit ? '#5b7284' : '#a9bcc8';
+  for (const [x, y, r] of [[-19, 5, 13], [0, -6, 19], [20, 4, 14], [0, 8, 13]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+  c.fillStyle = c.strokeStyle = '#061724'; c.beginPath(); c.arc(-7, -3, 2.3, 0, 7); c.arc(7, -3, 2.3, 0, 7); c.fill();
+  c.beginPath(); c.arc(0, 9, 5, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+  c.restore();
+}
+function words(text, x, y, size, alpha = 1, color = '#fff1cf') {
+  c.globalAlpha = alpha; c.font = `${size}px Shrikhand, Georgia, serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.lineJoin = 'round'; c.lineWidth = size * .16; c.strokeStyle = '#081f33'; c.strokeText(text, x, y); c.fillStyle = color; c.fillText(text, x, y); c.globalAlpha = 1;
+}
+
+function label(text, y, a = 1) { c.globalAlpha = a; c.font = '700 20px Gabarito, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 5; c.strokeStyle = '#081f33'; c.strokeText(text, W / 2, y); c.fillStyle = '#fff1cf'; c.fillText(text, W / 2, y); c.globalAlpha = 1; }
+function meter() {
+  const goals = CITIES[level].goals, w = Math.min(W - 48, 520), x0 = (W - w) / 2, y = W > 760 ? 28 : 66, at = v => x0 + Math.min(1, v / goals[2]) * w;
+  c.lineCap = 'round'; c.lineWidth = 6; c.strokeStyle = '#06172499'; c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + w, y); c.stroke();
+  if (score) { c.strokeStyle = '#ffc145'; c.beginPath(); c.moveTo(x0, y); c.lineTo(at(score), y); c.stroke(); }
+  c.font = '24px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 5; c.lineJoin = 'round'; c.strokeStyle = '#061724';
+  for (const g of goals) { c.strokeText('★', at(g), y); c.fillStyle = score >= g ? '#ffc145' : '#7f97a3'; c.fillText('★', at(g), y); }
+}
+function draw() {
+  c.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); const place = mode === 'title' ? CITIES.findIndex(q => q.name === 'London') : level; backdrop(c, W, H, place);
+  if (fever > 0) { const g = c.createLinearGradient(0, H * .25, 0, H); g.addColorStop(0, '#ff7a3000'); g.addColorStop(1, '#ffb52e'); c.globalAlpha = Math.min(1, fever) * (calm ? .7 : .75 + Math.sin(wall * 9) * .15); c.fillStyle = g; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
+  if (shake > 0 && !calm) c.translate(rnd(-1, 1) * shake * 22, rnd(-1, 1) * shake * 22);
+  const left = Math.ceil(LENGTH - T);
+  if (mode === 'play' && left <= 10 && left > 0) { const f = LENGTH - T - left + 1; words(left, W / 2, H * .4, Math.min(W, H) * (.55 + f * .1), .14 + f * .3); }
+  c.globalCompositeOperation = 'lighter';
+  for (const g of glows) { c.globalAlpha = (1 - g.age / .5) * (calm ? .15 : .4); c.drawImage(glowArt[g.ink], g.x - g.R, g.y - g.R, g.R * 2, g.R * 2); }
+  c.lineCap = 'round'; c.globalCompositeOperation = 'source-over';
+  for (const p of sparks) {
+    const q = 1 - p.age / p.life; c.globalAlpha = q < .35 && Math.random() < .3 ? .15 : Math.min(1, q * 1.8);
+    c.strokeStyle = INKS[p.ink]; c.lineWidth = (1.4 + q * 2.8) * S; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - p.vx * .1, p.y - p.vy * .1 - .5); c.stroke();
+  }
+  c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+  city(c, W, H, ground, mode === 'title' ? 0 : Math.min(1, T / LENGTH), Math.min(1, lit / 50), place);
+  clouds.forEach(drawCloud); rockets.forEach(drawRocket);
+  if (letters.length) for (const l of letters) {
+    const e = 1 - (1 - Math.min(1, Math.max(0, (wall - l.w) / .7))) ** 3, f = Math.max(0, wall - 3.1);
+    c.globalAlpha = Math.max(0, 1 - f / 1.1) * (Math.random() < .06 ? .4 : 1); c.fillStyle = INKS[l.ink];
+    c.beginPath(); c.arc(W / 2 + (l.x - W / 2) * e, H * .4 + (l.y - H * .4) * e + f * f * l.f, l.r, 0, 7); c.fill();
+  }
+  c.globalAlpha = 1;
+  if (mode === 'finale' && letters.length) words('Happy New Year', W / 2, H * .4 - Math.min(W * .92, 900) * .27, Math.min(W * .1, 72), Math.min(1, wall));
+  if (mode === 'play' && T < 1.9) { const a = Math.min(1, T * 5, (1.9 - T) * 3); words(CITIES[level].name, W / 2, H * .36, Math.min(W * .19, 120), a); label(CITIES[level].twist, H * .36 + Math.min(W * .16, 100), a); }
+  if (mode === 'play') meter();
+  if (trail.length > 1) {
+    c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+    for (let i = 1; i < trail.length; i++) {
+      const a = trail[i - 1], b = trail[i], q = Math.max(0, 1 - (wallAll - b.t) / .2);
+      c.globalAlpha = q; c.strokeStyle = '#ffc145'; c.lineWidth = 13 * S * q; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+      c.strokeStyle = '#fff1cf'; c.lineWidth = 5 * S * q; c.stroke();
+    }
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+  }
+  for (const n of notes) words(n.text, Math.max(50, Math.min(W - 50, n.x)), n.y - n.age * 46, (n.big ? 27 : 20) * S, Math.min(1, 2.6 - n.age * 2.9), n.text[0] === '-' ? '#ff5a48' : n.big ? '#ffc145' : '#fff1cf');
+  if (hint && mode === 'play' && T > sayFrom && T < hintUntil) { label(hint, 104); }
+}
+
+let wallAll = 0;
+function tick(real) {
+  wallAll += real; wall += real; slow = Math.max(0, slow - real); shake = Math.max(0, shake - real);
+  const dt = slow > 0 ? real * .35 : real;
+  if (mode === 'title') {
+    const r = rockets[0]; r.x = W / 2; r.y = H * .62 + Math.sin(wall * 2) * 8; idle = wall % 2.4;
+    if (!pointer && idle < .45) trail.push({ x: W / 2 + (idle / .45 - .5) * 230 * S, y: r.y + 40 * S - idle / .45 * 80 * S, t: wallAll });
+  }
+  if (mode === 'play') {
+    T += dt; fever = Math.max(0, fever - dt);
+    const wind = Math.sin(T * 1.3) * W * .5 * (CITIES[level].wind || 0); for (const r of rockets) r.vx += wind * dt;
+    if (wind) for (const p of sparks) p.x += wind * .25 * dt;
+    while (next.rockets[0]?.t <= T) {
+      const p = next.rockets.shift(), fall = H * (.85 + T / LENGTH * .3) * CITIES[level].speed ** 2, up = p.apex * (H - 60);
+      if (p.lantern) { rockets.push({ x: p.x * W, y: H - ground * .6, vx: rnd(-.03, .03) * W, vy: -H * .15, fall: 0, ink: 0, lantern: true }); continue; }
+      if (p.side) { rockets.push({ x: p.side < 0 ? -40 : W + 40, y: p.y * H, vx: -p.side * (W * .34 + 90), vy: -H * .22, fall: H * .24, ink: Math.random() * 5 | 0 }); continue; }
+      rockets.push({ x: p.x * W, y: H - ground * .4, vx: p.drift * W || .01, vy: -Math.sqrt(2 * fall * Math.max(80, up - ground * .4)), fall, ink: Math.random() * 5 | 0, gold: p.gold });
+      if (p.gold) say('Gold sets off everything!', T, T + 2.2);
+    }
+    while (next.clouds[0]?.t <= T) {
+      const p = next.clouds.shift();
+      clouds.push({ x: p.dir > 0 ? -50 * S : W + 50 * S, y: p.y * H, vx: p.dir * (W * .1 + 45) });
+    }
+    if (T >= LENGTH) { T = LENGTH; finale(); }
+  }
+  if (mode === 'finale') {
+    if (starsFor(CITIES[level], score) && Math.random() < real * (calm ? 1 : 9)) explode(rnd(0, W), rnd(H * .06, H * .8), Math.random() * 5 | 0, 1 + Math.random() * 5 | 0, .9);
+    if (wall > (letters.length ? 4.3 : 1.8)) finish();
+  }
+  if (mode !== 'title') for (const r of rockets) { r.vy += r.fall * dt; r.x += r.vx * dt; r.y += r.vy * dt; }
+  rockets = rockets.filter(r => !r.dead && (mode === 'title' || ((r.vy < 0 || r.y < H) && r.y > -90 && r.x > -90 && r.x < W + 90)));
+  for (const k of clouds) { k.x += k.vx * dt; if (k.hit) k.hit += dt; }
+  clouds = clouds.filter(k => k.x > -60 * S && k.x < W + 60 * S && !(k.hit > 1.9));
+  const drag = Math.exp(-3 * dt);
+  for (const p of sparks) { p.age += dt; p.vx *= drag; p.vy = p.vy * drag + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+  sparks = sparks.filter(p => p.age < p.life);
+  for (const g of glows) g.age += dt; glows = glows.filter(g => g.age < .5);
+  for (const n of notes) n.age += real; notes = notes.filter(n => n.age < .88);
+  trail = trail.filter(p => wallAll - p.t < .2);
+  const run = mode === 'play' || mode === 'finale';
+  $('time').textContent = !run ? '' : T >= LENGTH ? '12:00:00' : `11:59:${30 + Math.floor(T)}`;
+  $('score').textContent = run ? score.toLocaleString('en') : '';
+}
+
+let pointer = null; const keys = {};
+cv.addEventListener('pointerdown', e => {
+  if (pointer) return; cv.setPointerCapture(e.pointerId);
+  pointer = { id: e.pointerId, x: e.clientX, y: e.clientY }; trail = [{ x: pointer.x, y: pointer.y, t: wallAll }]; slice(pointer.x, pointer.y, pointer.x, pointer.y);
+});
+cv.addEventListener('pointermove', e => { if (pointer?.id === e.pointerId) moveTo_(e.clientX, e.clientY); });
+for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { if (pointer?.id === e.pointerId) pointer = null; });
+function moveTo_(x, y) {
+  const a = pointer; pointer = { id: a.id, x, y }; trail.push({ x, y, t: wallAll }); slice(a.x, a.y, x, y);
+}
+const aim = { x: 0, y: 0 };
+addEventListener('keydown', e => {
+  if (e.target !== cv) return;
+  if (e.key === 'Enter' && mode === 'title') hit(rockets[0]);
+  if (e.key.startsWith('Arrow')) { if (!Object.values(keys).some(Boolean) && !aim.x) { aim.x = W / 2; aim.y = H / 2; } keys[e.key] = true; e.preventDefault(); }
+});
+addEventListener('keyup', e => { keys[e.key] = false; });
+function steer(dt) {
+  const dx = !!keys.ArrowRight - !!keys.ArrowLeft, dy = !!keys.ArrowDown - !!keys.ArrowUp; if (!dx && !dy) return;
+  const a = { ...aim }, v = Math.max(W, H) * 1.1 * dt; aim.x = Math.max(0, Math.min(W, aim.x + dx * v)); aim.y = Math.max(0, Math.min(H, aim.y + dy * v));
+  trail.push({ x: aim.x, y: aim.y, t: wallAll }); slice(a.x, a.y, aim.x, aim.y);
+}
+
+let ac, soundOn = false;
+function noise(freq, vol, len) {
+  const t = ac.currentTime, b = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = vol;
+  s.connect(f).connect(g).connect(ac.destination); s.start(t);
+}
+function tone(hz, vol, len) {
+  const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = hz;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+}
+function boom(n) { if (soundOn) { noise(500 + n * 220, .32, .5); tone(330 * 2 ** ([0, 2, 4, 7, 9, 12][Math.min(n, 6) - 1] / 12), .14, .4); } }
+function ding(n) { if (soundOn) [0, 4, 7].forEach((k, i) => setTimeout(tone, i * 80, 523 * 2 ** ((k + n * 2) / 12), .12, .3)); }
+function thud() { if (soundOn) { noise(260, .5, .4); tone(98, .2, .4); } }
+$('sound').onclick = () => {
+  ac ||= new (window.AudioContext || webkitAudioContext)(); ac.resume(); soundOn = !soundOn;
+  $('sound').textContent = soundOn ? 'Sound on' : 'Sound off'; $('sound').setAttribute('aria-pressed', soundOn); boom(1);
+};
+
+function makePoster() {
+  const p = document.createElement('canvas'), w = p.width = 1080, h = p.height = 1350, x = p.getContext('2d'), sky = 1090;
+  const place = results.findLastIndex(Boolean), shots = results.filter(Boolean).flatMap(r => r.shots), lit = sum('lit'), done = results.filter(Boolean).length;
+  backdrop(x, w, sky, place); x.globalCompositeOperation = 'lighter'; x.lineCap = 'round';
+  const ys = shots.map(q => q[1]), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const show = [...shots].sort((a, b) => Math.min(b[3], 6) - Math.min(a[3], 6)).filter((_, i, all) => all.length <= 26 || i < 9 || (i - 9) % Math.ceil((all.length - 9) / 17) === 0)
+    .map(([nx, ny, ink, n]) => ({ x: 70 + nx * (w - 140), y: 100 + (ny - y0) / (y1 - y0 || 1) * (sky - 400), ink, n, R: 44 + Math.min(n, 6) * 17 + hash(nx * 99) * 22 }));
+  for (let k = 0; k < 60; k++) for (const a of show) {
+    for (const b of show) if (a !== b) {
+      const dx = a.x - b.x || .1, dy = a.y - b.y || .1, d = Math.hypot(dx, dy), gap = (a.R + b.R) * .8 - d;
+      if (gap > 0) { a.x += dx / d * gap * .25; a.y += dy / d * gap * .25; }
+    }
+    a.x = Math.max(40, Math.min(w - 40, a.x)); a.y = Math.max(60, Math.min(sky - 230, a.y));
+  }
+  show.forEach(({ x: cx, y: cy, ink, n, R }, i) => {
+    const spokes = 14 + Math.min(n, 6) * 2;
+    x.globalCompositeOperation = 'lighter'; x.globalAlpha = .22; x.drawImage(glowArt[ink], cx - R * 1.6, cy - R * 1.6, R * 3.2, R * 3.2); x.globalCompositeOperation = 'source-over';
+    for (let j = 0; j < spokes; j++) {
+      const a = j / spokes * Math.PI * 2 + i, e = R * (n > 4 ? j % 2 ? .65 : 1.15 : .8 + hash(i * 40 + j) * .3);
+      x.globalAlpha = 1; x.strokeStyle = INKS[j % 2 && n > 1 ? (ink + 2) % 6 : ink]; x.lineWidth = 6;
+      x.beginPath(); x.moveTo(cx + Math.cos(a) * e * .35, cy + Math.sin(a) * e * .35); x.quadraticCurveTo(cx + Math.cos(a) * e * .8, cy + Math.sin(a) * e * .8, cx + Math.cos(a) * e, cy + Math.sin(a) * e + R * .1); x.stroke();
+    }
+  });
+  x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+  city(x, w, sky + 4, 230, 1, Math.min(1, lit / (50 * done)), place); x.fillStyle = '#061724'; x.fillRect(0, sky, w, h - sky);
+  x.textAlign = 'center'; x.fillStyle = '#fff1cf'; x.font = '82px Shrikhand, Georgia, serif'; x.fillText('Happy New Year 2027', w / 2, 1186);
+  x.font = '500 38px Gabarito, system-ui, sans-serif'; x.fillText(`${lit} fireworks, ${done === 1 ? '1 city' : done + ' cities'}, ${sum('stars')} of ${CITIES.length * 3} stars`, w / 2, 1252);
+  x.fillStyle = '#ffc145'; x.font = '700 30px Gabarito, system-ui, sans-serif'; x.fillText('Midnight Show, made by Shovon Karmaker', w / 2, 1308);
+  posterBlob = null; $('poster').src = p.toDataURL('image/png'); $('poster').alt = `Your night sky with ${lit} fireworks over the city. Happy New Year 2027.`;
+  p.toBlob(b => posterBlob = b, 'image/png');
+}
+const link = () => location.origin + location.pathname;
+const caption = () => `I lit ${sum('lit')} fireworks around the world and earned ${sum('stars')} of ${CITIES.length * 3} stars 🎆 Can you beat me? ${link()}`;
+const canSend = navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] }) && matchMedia('(pointer: coarse)').matches;
+if (canSend) $('share').textContent = 'Share my sky';
+$('share').onclick = async () => {
+  if (canSend && posterBlob) {
+    try { await navigator.share({ text: caption(), files: [new File([posterBlob], 'midnight-show-2027.png', { type: 'image/png' })] }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = $('poster').src; a.download = 'midnight-show-2027.png'; a.click();
+};
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(caption()); $('copy').textContent = 'Caption copied'; } catch { prompt('Copy your caption:', caption()); }
+  setTimeout(() => $('copy').textContent = 'Copy a caption', 2500);
+};
+$('peek').onclick = sky;
+
+let last = 0;
+function frame(t) { const dt = Math.min(.034, (t - last) / 1000); last = t; steer(dt); tick(dt); draw(); requestAnimationFrame(frame); }
+addEventListener('resize', resize); resize(); title(); document.fonts.load('40px Shrikhand'); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
