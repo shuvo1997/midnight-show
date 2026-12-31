@@ -3,9 +3,11 @@ create table if not exists public.scores (
   player uuid primary key,
   name text not null check (char_length(name) between 1 and 20),
   score int not null check (score between 1 and 99999),
-  stars int not null check (stars between 0 and 18),
+  stars int not null,
   at timestamptz not null default now()
 );
+alter table public.scores drop constraint if exists scores_stars_check;
+alter table public.scores add constraint scores_stars_check check (stars between 0 and 27);
 alter table public.scores enable row level security;
 revoke all on public.scores from anon, authenticated;
 

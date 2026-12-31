@@ -8,10 +8,10 @@ assert.equal(toSegment(13, 4, 0, 0, 10, 0), 5);
 assert.equal(toSegment(3, 4, 0, 0, 0, 0), 5);
 assert(points(1) < points(3) && points(6) === points(9));
 assert.deepEqual([0, 1, 2, 3].map(i => starsFor({ goals: [10, 20, 30] }, i * 10)), [0, 1, 2, 3]);
-assert.deepEqual(readLink('', ''), { board: 'main', beat: 0, by: '' });
-assert.deepEqual(readLink('?b=LinkedIn', '#beat=12850&by=Nadia%20%20K'), { board: 'linkedin', beat: 12850, by: 'Nadia K' });
-assert.deepEqual(readLink('?b=../x', '#beat=100000&by=' + 'a'.repeat(50)), { board: 'main', beat: 0, by: 'a'.repeat(20) });
-assert.equal(readLink('', '#beat=-5').beat, 0);
+assert.deepEqual(readLink(''), { beat: 0, by: '' });
+assert.deepEqual(readLink('#beat=12850&by=Nadia%20%20K'), { beat: 12850, by: 'Nadia K' });
+assert.deepEqual(readLink('#beat=100000&by=' + 'a'.repeat(50)), { beat: 0, by: 'a'.repeat(20) });
+assert.equal(readLink('#beat=-5').beat, 0);
 for (let i = 1; i < CITIES.length; i++) {
   const a = CITIES[i - 1], b = CITIES[i];
   assert(b.speed > a.speed && b.goals.every((g, k) => g > a.goals[k]), `${b.name} is not harder than ${a.name}`);

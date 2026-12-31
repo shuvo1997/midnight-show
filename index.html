@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Midnight Show: a New Year fireworks game</title>
-<meta name="description" content="Follow midnight around the world. Swipe the rockets, light up six cities and keep a picture of your own sky.">
+<meta name="description" content="Follow midnight around the world. Swipe the rockets, light up nine cities and keep a picture of your own sky.">
 <meta name="theme-color" content="#081f33">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Midnight Show: a New Year fireworks game">
-<meta property="og:description" content="Follow midnight around the world. Light up six cities and keep a picture of your own sky.">
+<meta property="og:description" content="Follow midnight around the world. Light up nine cities and keep a picture of your own sky.">
 <meta property="og:image" content="https://shuvo1997.github.io/midnight-show/cover.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -23,7 +23,7 @@
 html,body{height:100%;overflow:hidden;background:var(--night);color:var(--paper);font:500 19px/1.4 Gabarito,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;-webkit-tap-highlight-color:transparent;outline:none}
 [hidden]{display:none!important}
-#hud{position:fixed;inset:0 0 auto;display:flex;align-items:center;gap:14px;padding:calc(10px + env(safe-area-inset-top)) 14px 0 18px;pointer-events:none}
+#hud{z-index:1;position:fixed;inset:0 0 auto;display:flex;align-items:center;gap:14px;padding:calc(10px + env(safe-area-inset-top)) 14px 0 18px;pointer-events:none}
 #time,#score{font:400 clamp(20px,6vw,28px)/1 Shrikhand,Georgia,serif;white-space:nowrap}
 #score{margin-left:auto;color:var(--gold)}
 button,a.btn{font:700 18px/1 Gabarito,system-ui,sans-serif;color:var(--ink);background:var(--gold);border:0;border-radius:6px;padding:16px 26px;cursor:pointer;pointer-events:auto}
@@ -33,8 +33,8 @@ button.quiet{background:none;color:var(--paper);padding:12px 6px;font-size:16px}
 #title{position:fixed;inset:14vh 0 auto;padding:0 20px;text-align:center;pointer-events:none}
 h1{font:400 clamp(44px,min(15vw,17vh),120px)/.95 Shrikhand,Georgia,serif;text-wrap:balance;margin-bottom:14px}
 #title p{font-size:21px;text-wrap:balance}
-#result{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;gap:18px 36px;padding:64px 20px 20px;flex-direction:column;background:#061724b8}
-#poster{max-height:min(46vh,760px);max-width:min(86vw,560px);border-radius:4px;-webkit-user-select:auto;user-select:auto;min-height:0}
+#result{position:fixed;inset:0;overflow-y:auto;overscroll-behavior:contain;display:flex;align-items:safe center;justify-content:safe center;gap:18px 36px;padding:64px 20px 20px;flex-direction:column;background:#061724b8}
+#poster{flex:none;max-height:min(38vh,760px);max-width:min(86vw,560px);border-radius:4px;-webkit-user-select:auto;user-select:auto}
 #side{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
 h2{font:400 clamp(30px,8.5vw,52px)/1.05 Shrikhand,Georgia,serif;text-wrap:balance;max-width:12em;margin-bottom:6px}
 #go{margin-top:8px}
@@ -57,9 +57,8 @@ dialog #close{position:sticky;bottom:-24px;display:block;width:calc(100% + 48px)
 button.stop img{display:block;width:30px;height:18px;margin:0 auto 3px;border-radius:2px}
 button.stop{font-size:14px;line-height:1.35;padding:8px 3px;min-width:60px;white-space:nowrap}
 button.stop:disabled{opacity:.6;cursor:default}
-@media(min-width:700px){#tour{grid-template-columns:repeat(6,auto);gap:0}}
-@media(max-height:620px) and (max-aspect-ratio:1/1){button.stop img{display:none}#result button.quiet{padding-block:7px}#go{margin-top:0}#tour{margin-top:4px}}
-@media(min-aspect-ratio:1/1){#result{flex-direction:row;padding:24px}#poster{max-height:88vh}#side{gap:12px}}
+@media(min-width:700px){#tour{grid-template-columns:repeat(5,auto);gap:0 6px}}
+@media(min-aspect-ratio:1/1){#result{flex-direction:row;padding:24px}#poster{max-height:min(88vh,calc(100vh - 48px))}#side{gap:12px;padding-top:36px}}
 </style>
 </head>
 <body>
@@ -99,12 +98,15 @@ button.stop:disabled{opacity:.6;cursor:default}
 /* core */
 const LENGTH = 30, FRENZY = 20, MISS = -50;
 const CITIES = [
-  { name: 'Sydney', flag: 'AU', twist: 'Catch several in one swipe', sky: ['#0a2140', '#2b7f9e'], goals: [350, 600, 850], pace: .8, speed: 0.82, clouds: 0, gold: [13] },
-  { name: 'Tokyo', flag: 'JP', twist: 'Don\'t touch the rain clouds', sky: ['#1c1838', '#a34a68'], goals: [650, 1150, 1900], pace: .95, speed: 0.88, clouds: 6, gold: [10] },
-  { name: 'Dhaka', flag: 'BD', twist: 'Catch the lanterns for +50', sky: ['#08261f', '#3f8f5f'], goals: [900, 1600, 2500], pace: .97, speed: 0.94, clouds: 5, lanterns: 5, gold: [11] },
-  { name: 'Dubai', flag: 'AE', twist: 'The desert wind bends the rockets', sky: ['#1b2238', '#b9683a'], goals: [1100, 1950, 3100], pace: 1.05, speed: 1.0, clouds: 4.4, wind: 1, gold: [8, 16] },
-  { name: 'London', flag: 'GB', twist: 'Rockets fly in from the sides too', sky: ['#0c222e', '#547a78'], goals: [1600, 2900, 4500], pace: 1.05, speed: 1.08, clouds: 3.8, sides: 1.7, gold: [12] },
-  { name: 'New York', flag: 'US', twist: 'Everything at once. Good luck!', sky: ['#080f2c', '#2f57a0'], goals: [2600, 4900, 6700], pace: 1.25, speed: 1.18, clouds: 3.2, wind: .6, sides: 2.4, lanterns: 8, gold: [9, 17] },
+  { name: 'Sydney', flag: 'AU', twist: 'Catch several in one swipe', sky: ['#0a2140', '#2b7f9e'], goals: [350, 600, 850], pace: .8, speed: .82, clouds: 0, gold: [13] },
+  { name: 'Tokyo', flag: 'JP', twist: 'Don\'t touch the rain clouds', sky: ['#1c1838', '#a34a68'], goals: [650, 1150, 1900], pace: .92, speed: .86, clouds: 6.4, gold: [10] },
+  { name: 'Singapore', flag: 'SG', twist: 'Three gold rockets tonight', sky: ['#141a3f', '#7a4fa0'], goals: [800, 1400, 2300], pace: .96, speed: .9, clouds: 5.8, gold: [6, 11, 16] },
+  { name: 'Dhaka', flag: 'BD', twist: 'Catch the lanterns for +50', sky: ['#08261f', '#3f8f5f'], goals: [950, 1700, 2700], pace: .97, speed: .94, clouds: 5.2, lanterns: 5, gold: [11] },
+  { name: 'Dubai', flag: 'AE', twist: 'The desert wind bends the rockets', sky: ['#1b2238', '#b9683a'], goals: [1100, 1950, 3100], pace: 1.05, speed: .98, clouds: 4.7, wind: 1, gold: [8, 16] },
+  { name: 'Cairo', flag: 'EG', twist: 'Watch out for the sandstorm', sky: ['#2a1f2e', '#c08a3e'], goals: [1450, 2600, 4200], pace: 1.13, speed: 1.03, clouds: 4.3, sand: 1, gold: [9, 17] },
+  { name: 'London', flag: 'GB', twist: 'Rockets fly in from the sides too', sky: ['#0c222e', '#547a78'], goals: [1600, 2900, 4500], pace: 1.05, speed: 1.08, clouds: 3.9, sides: 1.7, gold: [12] },
+  { name: 'Rio', flag: 'BR', twist: 'Carnival! 4 in a row starts the fever', sky: ['#0a2a3a', '#1f9c8a'], goals: [2300, 4400, 6100], pace: 1.2, speed: 1.13, clouds: 3.6, sides: 3.6, fever: 4, gold: [8, 16] },
+  { name: 'New York', flag: 'US', twist: 'Everything at once. Good luck!', sky: ['#080f2c', '#2f57a0'], goals: [2600, 4900, 6700], pace: 1.25, speed: 1.19, clouds: 3.2, wind: .6, sides: 2.4, lanterns: 8, gold: [9, 17] },
 ];
 function plan(city, rand = Math.random) {
   const rockets = [], clouds = [];
@@ -132,9 +134,9 @@ function toSegment(px, py, ax, ay, bx, by) {
 }
 const points = n => 10 * Math.min(n, 6);
 const cleanName = text => [...String(text ?? '').replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 20).join('').trim();
-function readLink(search, hash) {
-  const b = (new URLSearchParams(search).get('b') || '').toLowerCase(), h = new URLSearchParams(hash.replace(/^#/, '')), beat = h.get('beat') || '';
-  return { board: /^[a-z0-9-]{1,24}$/.test(b) ? b : 'main', beat: /^[1-9]\d{0,4}$/.test(beat) ? +beat : 0, by: cleanName(h.get('by')) };
+function readLink(hash) {
+  const h = new URLSearchParams(hash.replace(/^#/, '')), beat = h.get('beat') || '';
+  return { beat: /^[1-9]\d{0,4}$/.test(beat) ? +beat : 0, by: cleanName(h.get('by')) };
 }
 /* end core */
 
@@ -142,7 +144,7 @@ function readLink(search, hash) {
 const DB_URL = 'https://pzmbtgergiogjiiujzvu.supabase.co', DB_KEY = 'sb_publishable_sTUO4E9-OLS_7qArb5M0gg_me-XjLZn', STATS = 'midnightshow';
 
 const $ = id => document.getElementById(id);
-const { board, beat, by } = readLink(location.search, location.hash);
+const { beat, by } = readLink(location.hash);
 const cv = $('sky'), c = cv.getContext('2d');
 const INKS = ['#ffc145', '#ff5a48', '#6df0c2', '#ff7fb5', '#6cc7ff', '#fff1cf'];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -167,6 +169,9 @@ const FLAGS = Object.fromEntries(Object.entries({
   BD: ['60 36', '<path d="M0,0h60v36H0z" fill="#006a4e"/><circle cx="27" cy="18" r="12" fill="#f42a41"/>'],
   AE: ['60 30', '<path d="M0,0h60v10H0z" fill="#00843d"/><path d="M0,10h60v10H0z" fill="#fff"/><path d="M0,20h60v10H0z"/><path d="M0,0h15v30H0z" fill="#c8102e"/>'],
   GB: ['60 30', JACK],
+  SG: ['60 40', '<path d="M0,0h60v20H0z" fill="#ee2536"/><path d="M0,20h60v20H0z" fill="#fff"/><circle cx="13" cy="10" r="7.4" fill="#fff"/><circle cx="16.4" cy="10" r="7.4" fill="#ee2536"/><path fill="#fff" d="' + Array.from({ length: 5 }, (_, i) => starPath(20 + Math.sin(i * Math.PI * .4) * 4.2, 10 - Math.cos(i * Math.PI * .4) * 4.2, 1.7)).join('') + '"/>'],
+  EG: ['60 40', '<path d="M0,0h60v13.4H0z" fill="#ce1126"/><path d="M0,13.3h60v13.4H0z" fill="#fff"/><path d="M0,26.6h60v13.4H0z"/><path fill="#c09300" d="M30,14.6l1.3,1.2l-.4,1.2l4.3-1.4v6.6l-2.6,1.2l1.4,2h-8l1.4-2l-2.6-1.2v-6.6l4.3,1.4l-.6-1.4z"/><path fill="#fff" d="M28.6,18.6h2.8v2.8l-1.4,1.2l-1.4-1.2z"/>'],
+  BR: ['60 42', '<path d="M0,0h60v42H0z" fill="#009c3b"/><path d="M30,5.1L54.9,21L30,36.9L5.1,21z" fill="#ffdf00"/><circle cx="30" cy="21" r="10.5" fill="#002776"/><path d="M19.8,18.8Q31,16.8 39.8,25" stroke="#fff" stroke-width="1.8" fill="none"/>'],
   US: ['57 30', '<path d="M0,0h57v30H0z" fill="#fff"/><path fill="#b31942" d="' + Array.from({ length: 7 }, (_, i) => `M0,${i * 60 / 13}h57v${30 / 13}H0z`).join('') + '"/><path d="M0,0h22.8v16.15H0z" fill="#0a3161"/><path fill="#fff" d="' + Array.from({ length: 9 }, (_, j) => Array.from({ length: 6 - j % 2 }, (_, i) => starPath(1.9 * (1 + 2 * i + j % 2), 1.615 * (j + 1), .95)).join('')).join('') + '"/>'],
 }).map(([k, [box, art]]) => { const [w, h] = box.split(' '), img = new Image(300, 180); img.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="180" preserveAspectRatio="none" viewBox="0 0 ${w} ${h}">${art}</svg>`); return [k, img]; }));
 function flag(x, code, cx, cy, w) { const h = w * .6; x.fillStyle = '#081f33'; x.fillRect(cx - w / 2 - 3, cy - h / 2 - 3, w + 6, h + 6); x.drawImage(FLAGS[code], cx - w / 2, cy - h / 2, w, h); }
@@ -203,7 +208,7 @@ function hit(r) {
   best = Math.max(best, combo); lit++;
   const city = CITIES[level], had = starsFor(city, score); score += (r.lantern ? 50 : points(combo)) * (fever > 0 ? 2 : 1); if (r.lantern) note(r.x, r.y + 24 * S, fever > 0 ? '+100' : '+50', true);
   if (starsFor(city, score) > had) { say(had ? `${had + 1} stars!` : `${city.name} is saved. Keep going for more stars!`, T, T + 1.8); ding(had); }
-  if (combo === 6 && fever <= 0) { fever = 5; say('Fever! Double points', T, T + 2); ding(3); }
+  if (combo === (city.fever || 6) && fever <= 0) { fever = 5; say('Fever! Double points', T, T + 2); ding(3); }
   explode(r.x, r.y, r.ink, combo); boom(combo); navigator.vibrate?.(8);
   shots.push([r.x / W, r.y / (H - ground), r.ink, combo]);
   if (combo > 1) { notes = notes.filter(n => '+-'.includes(n.text[0])); note(r.x, r.y - 30 * S, `${combo} in a row`, combo > 3); }
@@ -258,7 +263,7 @@ function finish() {
     : `You scored ${score.toLocaleString('en')}. Reach ${city.goals[0]} to move on.`;
   const to = CITIES.findIndex((_, i) => !results[i]);
   if (!stars) go('Try again', () => begin(level)); else if (to < 0) go('See my sky', sky); else go(`Fly to ${CITIES[to].name}`, () => begin(to));
-  $('peek').hidden = to < 0 || !results.some(Boolean); tour(); $('result').hidden = false; $('go').focus({ preventScroll: true });
+  $('peek').hidden = to < 0 || !results.some(Boolean); tour(); $('result').hidden = false; $('result').scrollTop = 0; $('go').focus({ preventScroll: true });
 }
 function go(label, action) { $('go').className = ''; $('go').hidden = false; $('go').textContent = label; $('go').onclick = action; }
 function tour() {
@@ -281,7 +286,7 @@ function sky() {
   $('summary').textContent = `${total.toLocaleString('en')} points, ${sum('stars')} of ${CITIES.length * 3} stars` + (record && total > record ? '. A new best!' : '');
   const to = CITIES.findIndex((_, i) => !results[i]);
   if (to < 0) go('Start a new tour', () => { results = []; begin(0); }); else go(`Fly to ${CITIES[to].name}`, () => begin(to));
-  $('go').className = 'quiet'; tour(); $('share').focus({ preventScroll: true });
+  $('go').className = 'quiet'; tour(); $('result').scrollTop = 0; $('share').focus({ preventScroll: true });
 }
 
 function city(x, W, H, ground, clock, glow, place) {
@@ -322,6 +327,22 @@ function city(x, W, H, ground, clock, glow, place) {
   } else if (name === 'Dubai') {
     tiers([[62, 70], [48, 112], [36, 150], [24, 184], [13, 212], [4, 250]]); x.fillStyle = on;
     for (let h = 16; h < 205; h += 11) { const n = h < 105 ? 3 : h < 145 ? 2 : 1; for (let i = 0; i < n; i++) x.fillRect(cx + ((i - (n - 1) / 2) * 13 - 2.5) * u, H - h * u, 5 * u, 4 * u); }
+  } else if (name === 'Singapore') {
+    for (const a of [-84, 0, 84]) {
+      x.fillStyle = '#c9d3e6'; x.beginPath(); x.moveTo(cx + (a - 25) * u, H); x.lineTo(cx + (a - 15) * u, H - 126 * u); x.lineTo(cx + (a + 15) * u, H - 126 * u); x.lineTo(cx + (a + 21) * u, H); x.fill();
+      x.fillStyle = clock >= 1 ? '#ffc145' : '#5b6a92'; for (let h = 12; h < 118; h += 11) x.fillRect(cx + (a - 12) * u, H - h * u, 24 * u, 4 * u);
+    }
+    x.fillStyle = on; x.beginPath(); x.moveTo(cx - 122 * u, H - 140 * u); x.quadraticCurveTo(cx, H - 150 * u, cx + 138 * u, H - 144 * u); x.quadraticCurveTo(cx + 118 * u, H - 124 * u, cx + 90 * u, H - 125 * u); x.lineTo(cx - 100 * u, H - 125 * u); x.quadraticCurveTo(cx - 116 * u, H - 126 * u, cx - 122 * u, H - 140 * u); x.fill();
+  } else if (name === 'Cairo') {
+    for (const [a, w, h] of [[92, 150, 92], [-104, 170, 106], [0, 220, 140]]) {
+      x.fillStyle = clock >= 1 ? '#ffc145' : '#e3b468'; x.beginPath(); x.moveTo(cx + (a - w / 2) * u, H); x.lineTo(cx + a * u, H - h * u); x.lineTo(cx + (a + w * .16) * u, H); x.fill();
+      x.fillStyle = '#8a5a2b'; x.beginPath(); x.moveTo(cx + (a + w * .16) * u, H); x.lineTo(cx + a * u, H - h * u); x.lineTo(cx + (a + w / 2) * u, H); x.fill();
+    }
+  } else if (name === 'Rio') {
+    x.fillStyle = '#0b3d3a'; x.beginPath(); x.moveTo(cx - 190 * u, H); x.quadraticCurveTo(cx - 60 * u, H - 40 * u, cx - 16 * u, H - 132 * u); x.lineTo(cx + 16 * u, H - 132 * u); x.quadraticCurveTo(cx + 50 * u, H - 40 * u, cx + 96 * u, H - 30 * u); x.quadraticCurveTo(cx + 104 * u, H - 96 * u, cx + 132 * u, H - 96 * u); x.quadraticCurveTo(cx + 164 * u, H - 92 * u, cx + 176 * u, H); x.fill();
+    x.fillStyle = on; x.fillRect(cx - 8 * u, H - 140 * u, 16 * u, 9 * u);
+    x.beginPath(); x.moveTo(cx - 7 * u, H - 139 * u); x.lineTo(cx - 5 * u, H - 180 * u); x.lineTo(cx - 36 * u, H - 183 * u); x.lineTo(cx - 36 * u, H - 189 * u); x.lineTo(cx + 36 * u, H - 189 * u); x.lineTo(cx + 36 * u, H - 183 * u); x.lineTo(cx + 5 * u, H - 180 * u); x.lineTo(cx + 7 * u, H - 139 * u); x.fill();
+    x.beginPath(); x.arc(cx, H - 196 * u, 6 * u, 0, 7); x.fill();
   } else if (name === 'New York') {
     tiers([[84, 92], [64, 132], [46, 158], [24, 176], [5, 222]]); x.fillStyle = on;
     for (let h = 14; h < 150; h += 14) for (const a of h < 125 ? [-20, -7, 7, 20] : [-9, 9]) x.fillRect(cx + (a - 2.5) * u, H - h * u, 5 * u, 8 * u);
@@ -399,6 +420,9 @@ function draw() {
   c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
   city(c, W, H, ground, mode === 'title' ? 0 : Math.min(1, T / LENGTH), Math.min(1, lit / 50), place);
   clouds.forEach(drawCloud); rockets.forEach(drawRocket);
+  if (mode === 'play' && CITIES[level].sand) {
+    for (let i = 0; i < 3; i++) { const w = W * .7, at = (T * W * (.22 + i * .05) + i * W * .75) % (W + w * 2) - w, g = c.createLinearGradient(at - w / 2, 0, at + w / 2, 0); g.addColorStop(0, '#d9a65a00'); g.addColorStop(.5, '#d9a65ad0'); g.addColorStop(1, '#d9a65a00'); c.fillStyle = g; c.fillRect(at - w / 2, 0, w, H - ground * .5); }
+  }
   if (letters.length) for (const l of letters) {
     const e = 1 - (1 - Math.min(1, Math.max(0, (wall - l.w) / .7))) ** 3, f = Math.max(0, wall - 3.1);
     c.globalAlpha = Math.max(0, 1 - f / 1.1) * (Math.random() < .06 ? .4 : 1); c.fillStyle = INKS[l.ink];
@@ -406,7 +430,7 @@ function draw() {
   }
   c.globalAlpha = 1;
   if (mode === 'finale' && letters.length) words('Happy New Year', W / 2, H * .4 - Math.min(W * .92, 900) * .27, Math.min(W * .1, 72), Math.min(1, wall));
-  if (mode === 'play' && T < 1.9) { const a = Math.min(1, T * 5, (1.9 - T) * 3); words(CITIES[level].name, W / 2, H * .36, Math.min(W * .19, 120), a); c.globalAlpha = a; flag(c, CITIES[level].flag, W / 2, H * .36 - Math.min(W * .2, 125), Math.min(W * .17, 100)); label(CITIES[level].twist, H * .36 + Math.min(W * .16, 100), a); }
+  if (mode === 'play' && T < 1.9) { const a = Math.min(1, T * 5, (1.9 - T) * 3); words(CITIES[level].name, W / 2, H * .36, Math.min(W * Math.min(.19, 1.4 / CITIES[level].name.length), 120), a); c.globalAlpha = a; flag(c, CITIES[level].flag, W / 2, H * .36 - Math.min(W * .2, 125), Math.min(W * .17, 100)); label(CITIES[level].twist, H * .36 + Math.min(W * .16, 100), a); }
   if (mode === 'play') meter();
   if (trail.length > 1) {
     c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
@@ -540,7 +564,7 @@ function makePoster() {
   posterBlob = null; $('poster').src = p.toDataURL('image/png'); $('poster').alt = `Your night sky with ${lit} fireworks over the city. Happy New Year 2027.`;
   p.toBlob(b => posterBlob = b, 'image/png');
 }
-const link = () => location.origin + location.pathname + (board === 'main' ? '' : `?b=${board}`);
+const link = () => location.origin + location.pathname;
 const caption = () => `I lit ${sum('lit')} fireworks around the world and earned ${sum('stars')} of ${CITIES.length * 3} stars 🎆 Can you beat me? ${link()}`;
 const canSend = navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] }) && matchMedia('(pointer: coarse)').matches;
 if (canSend) $('share').textContent = 'Share my sky';
@@ -563,7 +587,7 @@ const stats = STATS && new Promise(done => {
   window.goatcounter = { no_onload: true, endpoint: `https://${STATS}.goatcounter.com/count` };
   const s = document.createElement('script'); s.src = 'https://gc.zgo.at/count.js'; s.onload = done; document.head.append(s);
 });
-function track(what) { if (stats) stats.then(() => goatcounter.count(what ? { path: `${board}: ${what}`, title: what, event: true } : { path: `/${board}` })); }
+function track(what) { if (stats) stats.then(() => goatcounter.count(what ? { path: what, title: what, event: true } : { path: '/' })); }
 track(); if (beat) track('came from a challenge');
 
 const store = { get: k => { try { return localStorage[k]; } catch {} }, set: (k, v) => { try { localStorage[k] = v; } catch {} } };
